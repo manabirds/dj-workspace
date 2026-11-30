@@ -1,0 +1,42 @@
+# 環境変数・認証情報
+.env
+*.env
+.env.*
+*secret*
+*credential*
+*.pem
+*.key
+*.json.key
+*.ppk
+
+# 大容量音源・メディアファイル（Git管理対象外）
+*.wav
+*.aiff
+*.aif
+*.flac
+*.alac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.wma
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+# DJソフトウェアの一時ファイル・大容量DB・バックアップ
+*.edb
+*.db-wal
+*.db-shm
+
+# ログ・一時出力
+logs/
+tmp/
+dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
