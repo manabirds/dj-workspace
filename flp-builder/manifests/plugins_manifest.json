@@ -1,0 +1,10 @@
+{
+  "count": 1,
+  "plugins": [
+    {
+      "name": "Nexus",
+      "format": "VST2",
+      "relative_path": "Nexus.dll"
+    }
+  ]
+}

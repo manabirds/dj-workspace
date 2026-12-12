@@ -1,0 +1,139 @@
+{
+  "schema_version": "1.0",
+  "meta": {
+    "title": "Uplifting Trance 16-Bar Demo",
+    "bpm": 138,
+    "time_signature": [4, 4],
+    "key": "F#m",
+    "genre": "Uplifting Trance"
+  },
+  "channels": [
+    {
+      "id": "ch_lead",
+      "name": "Trance Lead",
+      "role": "lead",
+      "source_type": "stock_synth",
+      "plugin": "FLEX",
+      "preset": "FLEX_Test.fst",
+      "mixer_insert": 1
+    },
+    {
+      "id": "ch_bass",
+      "name": "Rolling Bass",
+      "role": "bass",
+      "source_type": "stock_synth",
+      "plugin": "3x Osc",
+      "preset": "3xOsc_Bass.fst",
+      "mixer_insert": 2
+    }
+  ],
+  "patterns": [
+    {
+      "id": "pat_bass_4bar",
+      "name": "Rolling Bass 4bar",
+      "length_bars": 4,
+      "tracks": [
+        {
+          "channel_id": "ch_bass",
+          "notes": [
+            { "pitch": "F#2", "start_beat": 0.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "F#2", "start_beat": 0.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "F#2", "start_beat": 0.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "F#2", "start_beat": 1.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "F#2", "start_beat": 1.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "F#2", "start_beat": 1.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "F#2", "start_beat": 2.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "F#2", "start_beat": 2.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "F#2", "start_beat": 2.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "F#2", "start_beat": 3.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "F#2", "start_beat": 3.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "F#2", "start_beat": 3.75, "duration_beat": 0.2, "velocity": 110 },
+
+            { "pitch": "D2",  "start_beat": 4.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "D2",  "start_beat": 4.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "D2",  "start_beat": 4.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "D2",  "start_beat": 5.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "D2",  "start_beat": 5.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "D2",  "start_beat": 5.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "D2",  "start_beat": 6.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "D2",  "start_beat": 6.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "D2",  "start_beat": 6.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "D2",  "start_beat": 7.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "D2",  "start_beat": 7.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "D2",  "start_beat": 7.75, "duration_beat": 0.2, "velocity": 110 },
+
+            { "pitch": "A2",  "start_beat": 8.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "A2",  "start_beat": 8.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "A2",  "start_beat": 8.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "A2",  "start_beat": 9.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "A2",  "start_beat": 9.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "A2",  "start_beat": 9.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "A2",  "start_beat": 10.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "A2",  "start_beat": 10.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "A2",  "start_beat": 10.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "A2",  "start_beat": 11.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "A2",  "start_beat": 11.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "A2",  "start_beat": 11.75, "duration_beat": 0.2, "velocity": 110 },
+
+            { "pitch": "E2",  "start_beat": 12.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "E2",  "start_beat": 12.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "E2",  "start_beat": 12.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "E2",  "start_beat": 13.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "E2",  "start_beat": 13.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "E2",  "start_beat": 13.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "E2",  "start_beat": 14.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "E2",  "start_beat": 14.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "E2",  "start_beat": 14.75, "duration_beat": 0.2, "velocity": 110 },
+            { "pitch": "E2",  "start_beat": 15.25, "duration_beat": 0.2, "velocity": 95 },
+            { "pitch": "E2",  "start_beat": 15.50, "duration_beat": 0.2, "velocity": 100 },
+            { "pitch": "E2",  "start_beat": 15.75, "duration_beat": 0.2, "velocity": 110 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pat_lead_8bar",
+      "name": "Trance Lead 8bar",
+      "length_bars": 8,
+      "tracks": [
+        {
+          "channel_id": "ch_lead",
+          "notes": [
+            { "pitch": "F#4", "start_beat": 0.0,  "duration_beat": 1.5, "velocity": 108 },
+            { "pitch": "A4",  "start_beat": 1.5,  "duration_beat": 1.5, "velocity": 110 },
+            { "pitch": "C#5", "start_beat": 3.0,  "duration_beat": 1.0, "velocity": 115 },
+            { "pitch": "D5",  "start_beat": 4.0,  "duration_beat": 1.5, "velocity": 112 },
+            { "pitch": "C#5", "start_beat": 5.5,  "duration_beat": 1.5, "velocity": 108 },
+            { "pitch": "A4",  "start_beat": 7.0,  "duration_beat": 1.0, "velocity": 105 },
+            { "pitch": "E5",  "start_beat": 8.0,  "duration_beat": 1.5, "velocity": 115 },
+            { "pitch": "C#5", "start_beat": 9.5,  "duration_beat": 1.5, "velocity": 110 },
+            { "pitch": "A4",  "start_beat": 11.0, "duration_beat": 1.0, "velocity": 108 },
+            { "pitch": "B4",  "start_beat": 12.0, "duration_beat": 2.0, "velocity": 112 },
+            { "pitch": "G#4", "start_beat": 14.0, "duration_beat": 2.0, "velocity": 106 },
+
+            { "pitch": "F#4", "start_beat": 16.0, "duration_beat": 1.5, "velocity": 110 },
+            { "pitch": "A4",  "start_beat": 17.5, "duration_beat": 1.5, "velocity": 112 },
+            { "pitch": "C#5", "start_beat": 19.0, "duration_beat": 1.0, "velocity": 115 },
+            { "pitch": "F#5", "start_beat": 20.0, "duration_beat": 2.0, "velocity": 120 },
+            { "pitch": "E5",  "start_beat": 22.0, "duration_beat": 2.0, "velocity": 114 },
+            { "pitch": "C#5", "start_beat": 24.0, "duration_beat": 2.0, "velocity": 112 },
+            { "pitch": "A4",  "start_beat": 26.0, "duration_beat": 2.0, "velocity": 108 },
+            { "pitch": "B4",  "start_beat": 28.0, "duration_beat": 2.0, "velocity": 110 },
+            { "pitch": "E5",  "start_beat": 30.0, "duration_beat": 2.0, "velocity": 116 }
+          ]
+        }
+      ]
+    }
+  ],
+  "arrangement": {
+    "sections": [
+      { "name": "Intro Bass", "start_bar": 1, "length_bars": 8 },
+      { "name": "Main Lead", "start_bar": 9, "length_bars": 8 }
+    ],
+    "pattern_clips": [
+      { "pattern_id": "pat_bass_4bar", "playlist_track": 1, "start_bar": 1, "repeat": 4 },
+      { "pattern_id": "pat_lead_8bar", "playlist_track": 2, "start_bar": 9, "repeat": 1 }
+    ],
+    "audio_clips": []
+  }
+}

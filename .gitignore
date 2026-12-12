@@ -35,6 +35,10 @@
 logs/
 tmp/
 dist/
+.venv/
+*.flp
+__pycache__/
+*.pyc
 
 # OS / Editor
 .DS_Store

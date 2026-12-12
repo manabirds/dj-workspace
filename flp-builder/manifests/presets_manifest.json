@@ -1,0 +1,137 @@
+{
+  "count": 22,
+  "presets": [
+    {
+      "preset_id": "3xosc_bass",
+      "filename": "3xOsc_Bass.fst",
+      "relative_path": "3xOsc_Bass.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "flex_test",
+      "filename": "FLEX_Test.fst",
+      "relative_path": "FLEX_Test.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "fpc_drums",
+      "filename": "FPC_Drums.fst",
+      "relative_path": "FPC_Drums.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "fpc_kit",
+      "filename": "FPC_Kit.fst",
+      "relative_path": "FPC_Kit.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_acid_303",
+      "filename": "Sytrus_Acid_303.fst",
+      "relative_path": "Sytrus_Acid_303.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_arp_eurogate",
+      "filename": "Sytrus_Arp_Eurogate.fst",
+      "relative_path": "Sytrus_Arp_Eurogate.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_bass_deep",
+      "filename": "Sytrus_Bass_Deep.fst",
+      "relative_path": "Sytrus_Bass_Deep.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_bass_sub",
+      "filename": "Sytrus_Bass_Sub.fst",
+      "relative_path": "Sytrus_Bass_Sub.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_lead_fatsaw",
+      "filename": "Sytrus_Lead_FatSaw.fst",
+      "relative_path": "Sytrus_Lead_FatSaw.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_lead_hypersaw",
+      "filename": "Sytrus_Lead_Hypersaw.fst",
+      "relative_path": "Sytrus_Lead_Hypersaw.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_lead_solist",
+      "filename": "Sytrus_Lead_Solist.fst",
+      "relative_path": "Sytrus_Lead_Solist.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_lead_trance",
+      "filename": "Sytrus_Lead_Trance.fst",
+      "relative_path": "Sytrus_Lead_Trance.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_pad_aboveclouds",
+      "filename": "Sytrus_Pad_AboveClouds.fst",
+      "relative_path": "Sytrus_Pad_AboveClouds.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_pad_warmth",
+      "filename": "Sytrus_Pad_Warmth.fst",
+      "relative_path": "Sytrus_Pad_Warmth.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_piano_grand",
+      "filename": "Sytrus_Piano_Grand.fst",
+      "relative_path": "Sytrus_Piano_Grand.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_pluck_classic",
+      "filename": "Sytrus_Pluck_Classic.fst",
+      "relative_path": "Sytrus_Pluck_Classic.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_pluck_trance2",
+      "filename": "Sytrus_Pluck_Trance2.fst",
+      "relative_path": "Sytrus_Pluck_Trance2.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "sytrus_strings_rich",
+      "filename": "Sytrus_Strings_Rich.fst",
+      "relative_path": "Sytrus_Strings_Rich.fst",
+      "root": "C:\\workspace\\bird\\02_artist\\dj-workspace\\flp-builder\\presets"
+    },
+    {
+      "preset_id": "3xosc",
+      "filename": "3xosc.fst",
+      "relative_path": "3xosc.fst",
+      "root": "C:\\Users\\manab\\Documents\\Image-Line\\FL Studio\\Presets\\Channel presets"
+    },
+    {
+      "preset_id": "fpc_kick",
+      "filename": "FPC kick.fst",
+      "relative_path": "FPC kick.fst",
+      "root": "C:\\Users\\manab\\Documents\\Image-Line\\FL Studio\\Presets\\Channel presets"
+    },
+    {
+      "preset_id": "sylenth1",
+      "filename": "sylenth1.fst",
+      "relative_path": "sylenth1.fst",
+      "root": "C:\\Users\\manab\\Documents\\Image-Line\\FL Studio\\Presets\\Channel presets"
+    },
+    {
+      "preset_id": "untitled",
+      "filename": "untitled.fst",
+      "relative_path": "untitled.fst",
+      "root": "C:\\Users\\manab\\Documents\\Image-Line\\FL Studio\\Presets\\Channel presets"
+    }
+  ]
+}

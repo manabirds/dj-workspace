@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "meta": {
+    "title": "Midnight Flight (Demo)",
+    "bpm": 128,
+    "time_signature": [4, 4],
+    "key": "F#m",
+    "genre": "Melodic Techno"
+  },
+  "channels": [
+    {
+      "id": "ch_lead",
+      "name": "Main Lead",
+      "role": "lead",
+      "source_type": "stock_synth",
+      "plugin": "Sytrus",
+      "preset": null,
+      "mixer_insert": 1
+    },
+    {
+      "id": "ch_bass",
+      "name": "Rolling Bass",
+      "role": "bass",
+      "source_type": "stock_synth",
+      "plugin": "3x Osc",
+      "preset": null,
+      "mixer_insert": 2
+    },
+    {
+      "id": "ch_drums",
+      "name": "Drums",
+      "role": "drums",
+      "source_type": "stock_synth",
+      "plugin": "FPC",
+      "preset": null,
+      "mixer_insert": 3
+    }
+  ],
+  "patterns": [
+    {
+      "id": "pat_main_4bar",
+      "name": "Main Groove",
+      "length_bars": 4,
+      "tracks": [
+        {
+          "channel_id": "ch_bass",
+          "notes": [
+            { "pitch": "F#2", "start_beat": 0.0, "duration_beat": 0.5, "velocity": 100 },
+            { "pitch": "F#2", "start_beat": 0.75, "duration_beat": 0.25, "velocity": 85 },
+            { "pitch": "F#2", "start_beat": 1.5, "duration_beat": 0.5, "velocity": 95 },
+            { "pitch": "A2", "start_beat": 2.5, "duration_beat": 0.5, "velocity": 95 },
+            { "pitch": "G#2", "start_beat": 3.5, "duration_beat": 0.5, "velocity": 90 }
+          ]
+        },
+        {
+          "channel_id": "ch_lead",
+          "notes": [
+            { "pitch": "F#4", "start_beat": 0.0, "duration_beat": 1.5, "velocity": 105 },
+            { "pitch": "A4", "start_beat": 1.5, "duration_beat": 1.0, "velocity": 100 },
+            { "pitch": "C#5", "start_beat": 2.5, "duration_beat": 1.5, "velocity": 110 }
+          ]
+        },
+        {
+          "channel_id": "ch_drums",
+          "notes": [
+            { "pitch": "C3", "start_beat": 0.0, "duration_beat": 0.25, "velocity": 115 },
+            { "pitch": "F#3", "start_beat": 0.5, "duration_beat": 0.25, "velocity": 80 },
+            { "pitch": "C3", "start_beat": 1.0, "duration_beat": 0.25, "velocity": 115 },
+            { "pitch": "F#3", "start_beat": 1.5, "duration_beat": 0.25, "velocity": 80 },
+            { "pitch": "C3", "start_beat": 2.0, "duration_beat": 0.25, "velocity": 115 },
+            { "pitch": "F#3", "start_beat": 2.5, "duration_beat": 0.25, "velocity": 80 },
+            { "pitch": "C3", "start_beat": 3.0, "duration_beat": 0.25, "velocity": 115 },
+            { "pitch": "F#3", "start_beat": 3.5, "duration_beat": 0.25, "velocity": 80 }
+          ]
+        }
+      ]
+    }
+  ],
+  "arrangement": {
+    "sections": [
+      { "name": "Groove", "start_bar": 1, "length_bars": 8 }
+    ],
+    "pattern_clips": [
+      { "pattern_id": "pat_main_4bar", "playlist_track": 1, "start_bar": 1, "repeat": 2 }
+    ],
+    "audio_clips": []
+  }
+}
