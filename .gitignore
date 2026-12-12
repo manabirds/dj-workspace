@@ -37,6 +37,11 @@ tmp/
 dist/
 .venv/
 *.flp
+!flp-builder/templates/*.flp
+!flp-builder/templates/**/*.flp
+*.fls
+!flp-builder/templates/*.fls
+!flp-builder/templates/**/*.fls
 __pycache__/
 *.pyc
 
