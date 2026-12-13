@@ -1,1 +1,228 @@
-{"author":"Papirun (Muse)","base_guide":"flp-builder/docs/classic_uplifting_trance_production_master_guide.md","builder_limitations_known":["Per-note cutoff is Mod X only; it changes at note starts, so gated notes are required for a stepped filter sweep. Continuous sweeps inside a long note are not possible yet.","No automation-clip support in schema or build_flp.py: mixer HP/LP/resonance/volume automation cannot be written yet.","channels[].fx names are only injected when matching effect .fst presets exist under presets/fx; with none present, EQ/reverb/delay names in JSON are not actually inserted.","Sample channels (kick/SFX) need samples_manifest.json resolution; without it they fall back to the template channel.","Snare pitch-rise in the build cannot be expressed with FPC pad notes; only density/velocity rise is available."],"date":"2026-12-14","defaults":{"bpm_range":[136,140],"short_form_exception":"A 128-bar version is allowed only as a deliberate short edit; the outro must still be a clean DJ mix-out with no melody/piano reprise at the end.","structure_bars":{"breakdown":32,"build_up_1":32,"build_up_2":16,"drop":48,"intro":32,"outro":32,"total":192}},"filter_rules":{"curve":"exponential (stay closed, open late and fast), never linear","high_pass_build_thinning":"Guide target HPF 150Hz -> 450Hz in the final build. Current builder cannot automate mixer FX parameters; until automation support lands, simulate thinning by removing low layers, shortening notes and raising density, and record the HPF move as an automation intent.","per_note_cutoff_mod_x_ranges":{"breakdown":[45,160],"build":[155,250],"drop":[238,248],"teaser":[35,95]},"silence_before_drop_beats":1},"harmony_rules":{"breakdown_dominant":"End the breakdown on V7 with the harmonic-minor leading tone so the drop resolves.","voicing":"add9/sus/7th, open voicing, at least an octave between bass and inner voices"},"lead_rules":{"breakdown":"full layers, gated, filter opening","build":"dense gate, filter opening to full","drop":"3-3-2 style gate; second half denser gate + ride + counter arp","gated_from_first_entry":true,"layers":["main + diatonic third-below harmony","+1 octave","-1 octave"],"long_tone_swell_entry":"forbidden as the main lead entry; long tones only as phrase-final contrast inside a gated phrase","teaser":"single layer, gated, filter closed"},"manifest_type":"generation_profile","name":"papirun_classic_uplifting_trance","note":"Asset manifests (samples/presets/plugins) describe what exists. This generation manifest describes how Papirun composes with them. It does not replace the original manifests or guide.","outro_rules":{"ending":"return to intro-like minimal beat and end cleanly","forbidden":["melody reprise","piano reprise","new motif in the final 16 bars"],"purpose":"DJ mix-out only"},"rhythm_and_bass_rules":{"arp":{"accent_velocity":[105,115],"note_length_fraction_of_16th":[0.5,0.7],"passing_velocity":[75,85]},"mid_bass":"[-][M][M][M] with the octave jump on the 3rd/4th 16th","sub_bass":"offbeat 8ths [-][-][S][-], mono, low-passed"},"validation_checklist":["Lead is gated in teaser/breakdown/build/drop patterns (max note duration checked)","Filter cutoff ranges increase teaser < breakdown < build < drop","Every build pattern ends by beat 63 of 64 (1-beat silence before drop)","No lead/piano/melody clips in the outro","All clips end within the total bar count; all notes inside pattern length","Section start bars match the structure table"],"version":"0.1.0"}
+{
+  "author": "Papirun (Muse)",
+  "base_guide": "flp-builder/docs/classic_uplifting_trance_production_master_guide.md",
+  "builder_limitations_known": [
+    "Per-note cutoff is Mod X only; it changes at note starts, so gated notes are required for a stepped filter sweep. Continuous sweeps inside a long note are not possible yet.",
+    "No automation-clip support in schema or build_flp.py: mixer HP/LP/resonance/volume automation cannot be written yet.",
+    "channels[].fx names are only injected when matching effect .fst presets exist under presets/fx; with none present, EQ/reverb/delay names in JSON are not actually inserted.",
+    "Sample channels (kick/SFX) need samples_manifest.json resolution; without it they fall back to the template channel.",
+    "Snare pitch-rise in the build cannot be expressed with FPC pad notes; only density/velocity rise is available."
+  ],
+  "date": "2026-12-14",
+  "defaults": {
+    "bpm_range": [
+      136,
+      140
+    ],
+    "short_form_exception": "A 128-bar version is allowed only as a deliberate short edit; the outro must still be a clean DJ mix-out with no melody/piano reprise at the end.",
+    "structure_bars": {
+      "breakdown": 32,
+      "build_up_1": 32,
+      "build_up_2": 16,
+      "drop": 48,
+      "intro": 32,
+      "outro": 32,
+      "total": 192
+    }
+  },
+  "filter_rules": {
+    "curve": "exponential (stay closed, open late and fast), never linear",
+    "high_pass_build_thinning": "Guide target HPF 150Hz -> 450Hz in the final build. Current builder cannot automate mixer FX parameters; until automation support lands, simulate thinning by removing low layers, shortening notes and raising density, and record the HPF move as an automation intent.",
+    "per_note_cutoff_mod_x_ranges": {
+      "breakdown": [
+        45,
+        160
+      ],
+      "build": [
+        155,
+        250
+      ],
+      "drop": [
+        238,
+        248
+      ],
+      "teaser": [
+        35,
+        95
+      ]
+    },
+    "silence_before_drop_beats": 1
+  },
+  "harmony_rules": {
+    "breakdown_dominant": "End the breakdown on V7 with the harmonic-minor leading tone so the drop resolves.",
+    "voicing": "add9/sus/7th, open voicing, at least an octave between bass and inner voices"
+  },
+  "lead_rules": {
+    "breakdown": "full layers, gated, filter opening",
+    "build": "dense gate, filter opening to full",
+    "drop": "3-3-2 style gate; second half denser gate + ride + counter arp",
+    "gated_from_first_entry": true,
+    "layers": [
+      "main + diatonic third-below harmony",
+      "+1 octave",
+      "-1 octave"
+    ],
+    "long_tone_swell_entry": "forbidden as the main lead entry; long tones only as phrase-final contrast inside a gated phrase",
+    "teaser": "single layer, gated, filter closed"
+  },
+  "manifest_type": "generation_profile",
+  "name": "papirun_classic_uplifting_trance",
+  "note": "Asset manifests (samples/presets/plugins) describe what exists. This generation manifest describes how Papirun composes with them. It does not replace the original manifests or guide.",
+  "outro_rules": {
+    "ending": "return to intro-like minimal beat and end cleanly",
+    "forbidden": [
+      "melody reprise",
+      "piano reprise",
+      "new motif in the final 16 bars"
+    ],
+    "purpose": "DJ mix-out only"
+  },
+  "rhythm_and_bass_rules": {
+    "arp": {
+      "accent_velocity": [
+        105,
+        115
+      ],
+      "note_length_fraction_of_16th": [
+        0.5,
+        0.7
+      ],
+      "passing_velocity": [
+        75,
+        85
+      ]
+    },
+    "mid_bass": "[-][M][M][M] with the octave jump on the 3rd/4th 16th",
+    "sub_bass": "offbeat 8ths [-][-][S][-], mono, low-passed"
+  },
+  "validation_checklist": [
+    "Lead is gated in teaser/breakdown/build/drop patterns (max note duration checked)",
+    "Filter cutoff ranges increase teaser < breakdown < build < drop",
+    "Every build pattern ends by beat 63 of 64 (1-beat silence before drop)",
+    "No lead/piano/melody clips in the outro",
+    "All clips end within the total bar count; all notes inside pattern length",
+    "Section start bars match the structure table"
+  ],
+  "version": "0.3.0",
+  "reference_tracks": [
+    {
+      "artist": "System F",
+      "title": "Out of the Blue",
+      "version": "Original Extended",
+      "bpm": 140,
+      "key_catalog": "G major",
+      "length": "6:41",
+      "extracted": [
+        "pluck/arp motif economy: a short recognizable figure carries the track",
+        "long DJ form with gradual element addition",
+        "filter and layer changes create movement instead of new notes"
+      ]
+    },
+    {
+      "artist": "Rank 1",
+      "title": "Airwave",
+      "version": "Original Mix",
+      "bpm": 136,
+      "key_catalog": "D minor",
+      "length": "8:23",
+      "extracted": [
+        "supersaw riff repetition with slow harmonic movement",
+        "patient build and long breakdown payoff",
+        "space around the lead; delay/reverb fills the gaps"
+      ]
+    },
+    {
+      "artist": "Dutch Force",
+      "title": "Deadline",
+      "version": "Original Mix",
+      "bpm": 137,
+      "key_catalog": "F minor",
+      "length": "7:31",
+      "extracted": [
+        "emotional piano/lead motif presented before full drop",
+        "rolling groove under a simple anthem phrase",
+        "tension is held for a long time before release"
+      ]
+    },
+    {
+      "artist": "Gouryella",
+      "title": "Gouryella",
+      "version": "Extended Mix",
+      "bpm": 138,
+      "key_catalog": "C major",
+      "length": "10:45",
+      "extracted": [
+        "very long form; arpeggio motif is the identity",
+        "breakdown strips to motif and atmosphere",
+        "repetition plus filter/layer state changes, not melodic complexity"
+      ]
+    },
+    {
+      "artist": "Binary Finary",
+      "title": "1998",
+      "version": "Original / Gouryella Remix family",
+      "bpm": "150 original; 138 Gouryella remix",
+      "key_catalog": "G minor original family",
+      "length": "version dependent",
+      "extracted": [
+        "anthem supersaw phrase with strong call-and-response feel",
+        "drop payoff after breakdown tension",
+        "second-half energy lift without changing the core motif"
+      ]
+    },
+    {
+      "artist": "Veracocha",
+      "title": "Carte Blanche",
+      "version": "Original/Extended Mix",
+      "bpm": 140,
+      "key_catalog": "Bb major/minor catalog disagreement",
+      "length": "7:04",
+      "extracted": [
+        "bright pluck lead figure with rests and delay",
+        "groove-first intro and clean DJ outro",
+        "simple motif, polished layering and transitions"
+      ]
+    }
+  ],
+  "reference_track_protocol": {
+    "intake": [
+      "link + timestamps",
+      "title/artist only",
+      "audio file for measurement"
+    ],
+    "extract": [
+      "bpm/key/bars",
+      "section lengths and entries",
+      "lead gate rhythm and layering",
+      "filter opening and HPF thinning",
+      "sub/mid bass patterns",
+      "drum entries, fills, silence break",
+      "breakdown roles and dominant use",
+      "drop first/second half difference",
+      "outro subtraction order",
+      "relative loudness and texture"
+    ],
+    "promotion_rule": "Common practice across multiple references becomes a generation rule; single-track quirks stay in that track record. Melodies are never copied; chord movement is recorded as a type (e.g. i-VI-III-VII).",
+    "changelog": [
+      {
+        "version": "0.2.0",
+        "date": "2026-12-14",
+        "change": "Added reference track intake protocol after Aurora Ascent v2 listening feedback."
+      },
+      {
+        "version": "0.3.0",
+        "date": "2026-12-14",
+        "change": "Added six user-confirmed favorite reference tracks and provisional v3 rules (motif economy, rests, arrangement patience, audible transitions)."
+      }
+    ]
+  },
+  "reference_derived_rules_v3": [
+    "Motif economy: build the anthem from a short 2-bar core figure; repeat it and vary filter, layers and octave instead of writing a new melody every 2 bars.",
+    "Leave rests in the lead. Gaps are filled by dotted-8th delay and reverb; continuous density sounds rough and tiring.",
+    "Arrangement patience: add or remove roughly one element per 8 bars. Do not run every layer at full density in every section.",
+    "Breakdown presents the motif emotionally (piano/pluck/pad) before the supersaw drop; the drop is a payoff, not just another section.",
+    "Second drop changes state (ride, counter arp, octave, gate density) while keeping the core motif recognizable.",
+    "Transitions must be audible: reverse crash, riser, silence break and impact are structural, not decoration. If samples/FX are unresolved, the build will feel rough regardless of notes.",
+    "Catalog BPM/key/length are provisional until checked against the exact version the user listens to."
+  ]
+}
