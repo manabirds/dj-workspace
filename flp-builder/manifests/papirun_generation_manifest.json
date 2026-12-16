@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.30.0",
+  "version": "0.31.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -541,5 +541,19 @@
         "2-5kHzの harsh 帯域は1層だけが所有"
       ]
     }
+  },
+  "arp_main_lead_method_2026_12_17": {
+    "status": "confirmed_by_user_listening_2026-12-17",
+    "scope": "old German / uplifting classic Trance",
+    "rules": [
+      "rolling arpがTranceのメインリードである",
+      "メロディの働きをするのはarp全音ではなく上音部分が作るトップライン",
+      "上音の上げ下げ・到達点・ピーク位置・空白（休符/ゲート）の入れ方が曲の個性になる",
+      "下層arpの直線的16分推進力とコード文法は保つ",
+      "arp内の構成音を小節単位・節目の拍単位で拡張/代理/経過コードへ揺らすと味が出る（粒度は一変数で対照）",
+      "忙しいフレーズは音数と跳躍幅を抑えたピアノ/プラックのカウンターラインとし、主役を奪わない",
+      "Am-Dm-F-E進行自体は好みとして固定しない。固定するのは手法であり、別の進行へ展開して進行の好みと手法の有効性を分ける",
+      "House的シンコペーション・12分打ち的グルーピング・非構成音の過剰な主フレーズ化はclassic枠で避ける"
+    ]
   }
 }
