@@ -1,0 +1,20 @@
+{
+  "name": "remix_and_modern_fx_manifest",
+  "version": "0.1.0",
+  "date": "2026-12-17",
+  "production_profiles": [
+    "anime_remix",
+    "modern_trance"
+  ],
+  "note": "別枠（アニメリミックス／modern Trance）専用。classic_tranceでは読み込まない。数値は出典付き試験候補で確定値ではない。",
+  "sidechain": {
+    "policy": "actively_use_in_other_frame",
+    "source": "web research 2026-12-15/16 (trial candidates)",
+    "rules": [
+      "ゴーストキック基準でダッキングする",
+      "138BPMでベースのリリースは120-180ms目安",
+      "パッドは浅めにダッキングする",
+      "要素別ダッキング量は試走で実測して決める"
+    ]
+  }
+}

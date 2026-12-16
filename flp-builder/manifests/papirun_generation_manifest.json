@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.31.0",
+  "version": "0.32.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -555,5 +555,15 @@
       "Am-Dm-F-E進行自体は好みとして固定しない。固定するのは手法であり、別の進行へ展開して進行の好みと手法の有効性を分ける",
       "House的シンコペーション・12分打ち的グルーピング・非構成音の過剰な主フレーズ化はclassic枠で避ける"
     ]
+  },
+  "production_profile": {
+    "default": "classic_trance",
+    "allowed": [
+      "classic_trance",
+      "anime_remix",
+      "modern_trance"
+    ],
+    "classic_sidechain_policy": "forbidden",
+    "note": "classic_trance時はremix_and_modern_fx_manifest.jsonを読み込まない。別枠知見をclassicへ混ぜない（2026-12-17 平野さん承認で実装）。"
   }
 }
