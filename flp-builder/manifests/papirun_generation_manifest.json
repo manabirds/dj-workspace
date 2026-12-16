@@ -8,7 +8,7 @@
     "Sample channels (kick/SFX) need samples_manifest.json resolution; without it they fall back to the template channel.",
     "Snare pitch-rise in the build cannot be expressed with FPC pad notes; only density/velocity rise is available."
   ],
-  "date": "2026-12-14",
+  "date": "2026-12-17",
   "defaults": {
     "bpm_range": [
       136,
@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.3.0",
+  "version": "0.30.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -213,6 +213,111 @@
         "version": "0.3.0",
         "date": "2026-12-14",
         "change": "Added six user-confirmed favorite reference tracks and provisional v3 rules (motif economy, rests, arrangement patience, audible transitions)."
+      },
+      {
+        "version": "0.4.0",
+        "date": "2026-12-14",
+        "change": "v3 listening: melody contour, quieter arp, always-on FX principle."
+      },
+      {
+        "version": "0.5.0",
+        "date": "2026-12-14",
+        "change": "v4FX listening: harmony breaking, stronger kick/bass, fill variation."
+      },
+      {
+        "version": "0.6.0",
+        "date": "2026-12-14",
+        "change": "v5 listening: lead detune thickness, arp delay, lead leap/syncopation."
+      },
+      {
+        "version": "0.7.0",
+        "date": "2026-12-14",
+        "change": "v6 listening: arp-first arrangement, characteristic mid bass, SFX sample path fix."
+      },
+      {
+        "version": "0.8.0",
+        "date": "2026-12-14",
+        "change": "v7 render listening: no pad before melody, thicker lead/pad, stronger muffling, FX role separation."
+      },
+      {
+        "version": "0.9.0",
+        "date": "2026-12-14",
+        "change": "v8 render: lead refresh, acid mid bass, FX clarity."
+      },
+      {
+        "version": "0.10.0",
+        "date": "2026-12-14",
+        "change": "v9 listening: simple pad, lead articulation, acid resonance, softer FX highs, Gross Beat."
+      },
+      {
+        "version": "0.11.0",
+        "date": "2026-12-14",
+        "change": "v10 listening: Gross Beat to pad/rhythm, mid bass octave up, uplift lead, piano rests."
+      },
+      {
+        "version": "0.12.0",
+        "date": "2026-12-14",
+        "change": "Deadline MIDI analysis applied; pad detune removed."
+      },
+      {
+        "version": "0.13.0",
+        "date": "2026-12-14",
+        "change": "7 ear-copy MIDIs analysed; pad 2-bar hold, mid bass timbre swap."
+      },
+      {
+        "version": "0.14.0",
+        "date": "2026-12-14",
+        "change": "v13 listening: pad/mid/FX good; lead single-note octave shake."
+      },
+      {
+        "version": "0.16.0",
+        "date": "2026-12-14",
+        "change": "v15 listening: slower arrangement, power-chord gated lead."
+      },
+      {
+        "version": "0.17.0",
+        "date": "2026-12-14",
+        "change": "Lead clean-up, true 16th gate, breakdown arp cut."
+      },
+      {
+        "version": "0.18.0",
+        "date": "2026-12-14",
+        "change": "Lead dissonance resolved; mixed gate; FX roles corrected."
+      },
+      {
+        "version": "0.19.0",
+        "date": "2026-12-14",
+        "change": "6:6:4 gate, longer drop, FX role fixes."
+      },
+      {
+        "version": "0.20.0",
+        "date": "2026-12-14",
+        "change": "Mixed gate, bigger lead sway, build kick second half."
+      },
+      {
+        "version": "0.21.0",
+        "date": "2026-12-14",
+        "change": "Mid-gate pitch sway, headroom."
+      },
+      {
+        "version": "0.22.0",
+        "date": "2026-12-14",
+        "change": "Stable lead, downlifter/rev blur, arp suppression."
+      },
+      {
+        "version": "0.23.0",
+        "date": "2026-12-14",
+        "change": "Correction: measurable downlifter/arp/mid-bass suppression; factory delay preset cannot express 2-4% wet, so removed."
+      },
+      {
+        "version": "0.24.0",
+        "date": "2026-12-14",
+        "change": "Single-note uplift lead, arp octave removed."
+      },
+      {
+        "version": "0.25.0",
+        "date": "2026-12-14",
+        "change": "16th chord-tone lead, breakbeat intro."
       }
     ]
   },
@@ -224,5 +329,217 @@
     "Second drop changes state (ride, counter arp, octave, gate density) while keeping the core motif recognizable.",
     "Transitions must be audible: reverse crash, riser, silence break and impact are structural, not decoration. If samples/FX are unresolved, the build will feel rough regardless of notes.",
     "Catalog BPM/key/length are provisional until checked against the exact version the user listens to."
-  ]
+  ],
+  "fx_rules": {
+    "principle": "Effects are always on. Dry is the exception, not the default. Arp/pad/lead must carry filter movement and reverb/delay at all times for ecstasy.",
+    "current_limitation": "Mixer FX names in JSON are not injected without FX .fst presets under presets/fx. Until the user exports Fruity Reeverb 2 / Fruity Delay 3 / Fruity Love Philter / Fruity Parametric EQ 2 presets from FL Studio, simulate with note-level dotted-8th echo tails and cutoff movement.",
+    "arp_level": "Arp sits behind rhythm section and lead: drop velocity about 76 accent / 54 passing, cutoff 140-175, never the brightest element."
+  },
+  "melody_rules": [
+    "Singable 16-bar arc: stepwise rise in phrase A, anthem peak in phrase B, stepwise resolution. Repetition of rhythm is fine; static pitch contour sounds lame once density is removed."
+  ],
+  "harmony_breaking_rules": [
+    "Pad second bar moves to extension voicing (9/11/maj7 colours); static chord tracing sounds like a backing track, not a song.",
+    "Arp includes passing tones and phrase-end octave hops.",
+    "Lead uses anticipation grace notes before downbeat hits."
+  ],
+  "rhythm_rules": [
+    "Kick/sub/mid velocities are assertive (kick 127, sub ~114, mid 94-112); weak low end reads as house/techno, not trance.",
+    "Fills vary by boundary: 4-bar clap flam, 8-bar snare, 16-bar big fill. Identical fills sound monotonous."
+  ],
+  "lead_thickness_rules": [
+    "Detune layers are mandatory: +/-18 cents panned copies under the centre lead (note fine_pitch/pan). A single centred saw sounds thin and lame.",
+    "Arp carries Ping pong delay + hall reverb as well as filter; delay is part of the arp sound, not an afterthought.",
+    "Lead melody needs leaps and syncopation with per-phrase rhythm variation; stepwise-only contour sounds lame."
+  ],
+  "arrangement_rules": [
+    "Intro order: rhythm -> arp -> mid bass -> lead. Pad never precedes the melody; it joins with the lead. Pad itself is detuned thick (±12 cents panned)."
+  ],
+  "mid_bass_rules": [
+    "Characteristic contour root/octave/fifth per beat plus 4-bar run-up; root-only rolling is anonymous."
+  ],
+  "sample_resolution": {
+    "status": "fixed 2026-12-14",
+    "note": "Builder must write Windows sample paths from samples_manifest even when building on Linux; verify sample paths embedded in FLP."
+  },
+  "filter_rules_v8": [
+    "Muffle hard before build: teaser cutoff 18->58, breakdown 28->112, build 88->252 exponential. Weak muffling kills the drop payoff."
+  ],
+  "fx_transition_rules": [
+    "Fade-in FX (reverse crash, riser) end at the section boundary. Explode FX (impact/reverb kick) land exactly on beat 1 of the section. Mixing the roles sounds lame."
+  ],
+  "lead_rules_v9": [
+    "Thickness from detune width (±30 cents), not from stacking harmony/octave layers. Stacked layers read as continuous dissonance.",
+    "Acid mid bass: bright cutoff sweep 205-246 with accents; polite rolling bass is neither bad nor cool."
+  ],
+  "gross_beat": {
+    "note": "white only / white & black .fst are Fruity Keyboard Controller presets, not Gross Beat. Gross Beat Default and Patcher high pass are the usable transition tools.",
+    "usage": "Transition tool (e.g. bar 16 beats 3-4), not always-on lead. Prefer pad/rhythm. True on/off needs automation support."
+  },
+  "deadline_technique": {
+    "source": "user ear-copy MIDI DEADLINE-32.mid",
+    "lead": "always 2-note dyad, 16th gate, identical doubling",
+    "pad": "3 notes, 8-beat sustain, no detune stacking"
+  },
+  "ear_copy_midi_corpus": {
+    "files": [
+      "DEADLINE-32",
+      "ghosts",
+      "flyaway",
+      "ligaya",
+      "spread_your_wings",
+      "together",
+      "we_are_alive",
+      "tenshi"
+    ],
+    "common_technique": "lead doubled/tripled dyad 16th gate; pad 2-3 notes long hold 2 bars; bass octave doubling; caveat: ringtone-era pitch correction/panning tricks, treat as technique hints not ground truth"
+  },
+  "lead_rules_v14": [
+    "Single-note score; harmonics from timbre. Octave shake / power-chord motion instead of written dyads."
+  ],
+  "bass_progression_rule": "No chord progression before drop or after lead; progression only while lead plays.",
+  "arrangement_pacing": "16-bar steps: rhythm -> mid bass -> (+16) arp -> (+32) pad. No lead teaser before breakdown.",
+  "lead_clean_rule": "Detune ±10 cents max on lead; ±30 read as dissonance. True 16th gate steps.",
+  "fx_tagging_idea": "Analyse SFX samples one by one and tag usage (fill-in vs explode vs fade-in) - user suggestion 2026-12-14.",
+  "lead_direction": "16th single notes, 7-12 per bar, alternating chord tones up/down. Gate chopping is not the uplift.",
+  "aurora_ascent_v71_learnings": {
+    "lead": [
+      "16th notes 16/bar",
+      "root >=20%, 7th-or-above >=60%",
+      "root <-> 7th-or-above alternation, not root/5th/7th tracing",
+      "upper voice progresses above 7th at quarter-note pace",
+      "low side may stay static",
+      "detune +-10 cents",
+      "build bar32 lead must not cut out"
+    ],
+    "automation": [
+      "synth-side filter first when present",
+      "1 track = 1 insert unique, automation playlist tracks in 20s",
+      "Sytrus Filter1 Cutoff328 Resonance329 Low330 Band331 High332",
+      "lead curve Cutoff 0-30(16bar)-90(29)-30(31)-full, Resonance 0-30-60-0-50, resonance >70 clips",
+      "mid bass bars17-32 Cutoff10-50 Resonance20-60",
+      "arp Cutoff40 start Resonance20 start",
+      "new automation channels generation-side cause Invalid data; transplant hand-added 46-event sections/links/event216/clips verbatim, then rewrite curves with event234 point-count header updated"
+    ],
+    "piano": [
+      "melody crosses low/high octaves on chord tones",
+      "16th runs max 3, once per 16 bars",
+      "volume up, EQ presence ~2500Hz, pingpong delay stronger"
+    ],
+    "fx": [
+      "fade-in vs explode vs fill-in roles distinct",
+      "Drop Impact always with kick on downbeat",
+      "Downlifter bar14-16 type",
+      "Rev Crash thin delay, highs blurred"
+    ],
+    "arrangement": [
+      "intro rhythm-mid bass-arp(+16)-pad(+32), 8-bar expansion too fast",
+      "build last16 bass cut, kick 8th->16th roll bars109-111, bar112 beat1 only",
+      "drop 48 bars"
+    ]
+  },
+  "web_research_2026_12_15": {
+    "filter": [
+      "LP opens S/exponential over 16-32 bars, 100% on drop downbeat",
+      "resonance bump mid-build, pull back before drop",
+      "peak budget <=+6dB (Q<=2) on saw stacks; resonance >70% clips",
+      "outro strip every 8 bars, filter down"
+    ],
+    "compressor": [
+      "bass sidechain 4-8:1, attack 0.1-1ms, release 100-180ms pump, GR 6-10dB pump / 2-4 transparent",
+      "master glue 1.5-2:1, attack 10-30ms, release auto/100-300ms, GR 1-2dB",
+      "pad 1.5-2:1 slow, lead peak 4:1 fast + leveller 2:1",
+      "FL: Fruity Limiter for sidechain, Fruity Compressor legacy",
+      "ghost kick trigger",
+      "over-compression = nervous/flat (Ferry Corsten)"
+    ],
+    "arp": [
+      "16ths, chord tones root/3/5 strong steps",
+      "patterns root-5-oct-5, up-down 4-step, 3-note phasing",
+      "gate 45-60% classic pluck, 60-80% modern",
+      "dotted-8th pingpong delay feedback 20-45%, return HP200-300/LP5-6kHz"
+    ],
+    "chords": [
+      "i-bVI-bIII-bVII default natural minor",
+      "add9 top voice, sus2/sus4 internal motion, do not extend every layer",
+      "cadence bVII-i reliable, borrowed V harmonic minor sparingly"
+    ],
+    "lead": [
+      "motif economy 4-6 pitch classes, 2-bar motif to 8-bar phrase",
+      "peak 1-2x per 8 bars saved late",
+      "call-response repeat changing only ending",
+      "9th friendliest held colour, natural 11th over major avoid, fine over minor"
+    ]
+  },
+  "review_loop": {
+    "guide": "trance-auto-reviewer/classic_trance_production_guide.md",
+    "flow": "generate -> Drive MP3 -> Muse+Gemini review -> regenerate/fix -> re-review"
+  },
+  "trial_candidates_2026_12_17": {
+    "status": "trial_candidate_approved_by_user_2026-12-17",
+    "production_profile": "classic",
+    "note": "試験候補。合否・閾値には使わず、好み評価で検証する。サイドチェイン前提の要素はclassicへ入れない。",
+    "lead_layer_detune_allocation": {
+      "source": "Myloops (web research 2026-12-17)",
+      "rules": [
+        "重デチューンは幅層のみに置く",
+        "本体層は2-3声・軽デチューンで芯を保つ",
+        "2-5kHzの harsh 帯域は1層だけが所有し、他層は削る",
+        "モノ再生でも芯が消えないか確認する"
+      ]
+    },
+    "chord_progression_section_allocation": {
+      "source": "Myloops (web research 2026-12-17)",
+      "rules": [
+        "i-VI-III-VII: ブレイクダウン本編の候補",
+        "i-VII-VI-VII: プリ／導入部の候補",
+        "VI-VII-i: ドロップ前8小節の候補"
+      ]
+    }
+  },
+  "trial_candidates_2026_12_17_b": {
+    "status": "trial_candidate_approved_by_user_2026-12-17",
+    "production_profile": "classic",
+    "note": "試験候補。合否・閾値には使わず好み評価で検証。数値は出典付き単独主張を含み確定値ではない。サイドチェイン前提要素はclassicへ入れない。",
+    "hp_filter_build_procedure": {
+      "source": "web research 2026-12-16 06:24",
+      "rules": [
+        "ビルドでHPフィルターを段階的に上げて低域を抜き、ドロップで戻す手順を試走候補とする",
+        "具体的なカットオフ値・区間は試走で実測して決める（未検証）"
+      ]
+    },
+    "add9_top_voice_fixed_voicing": {
+      "source": "web research 2026-12-16 06:24",
+      "rules": [
+        "パッド等でadd9を加え、トップボイスを固定してコード変化でも上声の跳躍を抑えるボイシングを試走候補とする",
+        "V等でスケール外になる場合はコード品質に合わせて補正する"
+      ]
+    },
+    "riser_curve_two_pattern_trial": {
+      "source": "Myloops / Music Producers Info (conflicting claims)",
+      "rules": [
+        "案A: 音量は指数的に後半で上昇、フィルターは早めに開いて後半プラトー",
+        "案B: 動きの70%を最後の30%に集中",
+        "2案を試走比較し、好み評価で選ぶ"
+      ]
+    },
+    "bass_short_envelope_beat4_walk": {
+      "source": "Myloops",
+      "rules": [
+        "140BPMで16分≒107ms、アンプディケイ約40ms・サステインなしを目安",
+        "オフビートのベロシティを8-12下げる",
+        "4拍目の最後の16分で5度または導音へ歩行"
+      ]
+    },
+    "lead_role_division": {
+      "source": "Myloops (same site, single claim)",
+      "rules": [
+        "body: 芯、モノ寄り",
+        "width: デチューンはこの層のみ",
+        "bite: アタック40-80ms",
+        "air: 8kHz以上",
+        "2-5kHzの harsh 帯域は1層だけが所有"
+      ]
+    }
+  }
 }
