@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.32.0",
+  "version": "0.33.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -565,5 +565,31 @@
     ],
     "classic_sidechain_policy": "forbidden",
     "note": "classic_trance時はremix_and_modern_fx_manifest.jsonを読み込まない。別枠知見をclassicへ混ぜない（2026-12-17 平野さん承認で実装）。"
+  },
+  "trial_candidates_2026_12_17_c": {
+    "status": "trial_candidate_approved_by_user_2026-12-17",
+    "production_profile": "classic_trance",
+    "note": "試験候補。合否・閾値には使わず好み評価で検証。",
+    "counterline_density_complementarity": {
+      "source": "web research 2026-12-17 (multiple sources)",
+      "rules": [
+        "arpトップラインが密な区間ではカウンターラインを疎に、トップラインが空白の区間でだけ補完する",
+        "トップライン所有はarpだけが持ち、カウンターラインは高音域の拍頭で競合しない"
+      ]
+    },
+    "filter_keytracking_synth_variable": {
+      "source": "web research 2026-12-17 (single source)",
+      "rules": [
+        "シンセパラメーター学習でフィルター・キートラッキングを単独変数として切り分けて測る",
+        "楽曲レビューと混ぜない"
+      ]
+    },
+    "sus_internal_motion": {
+      "source": "web research 2026-12-17 (single source)",
+      "rules": [
+        "保持コード中でsus2→三和音→sus4の内部運動を試す",
+        "arpコード揺らしとは分けて単独で試走し、効果を混同しない"
+      ]
+    }
   }
 }
