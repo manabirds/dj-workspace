@@ -8,7 +8,7 @@
     "Sample channels (kick/SFX) need samples_manifest.json resolution; without it they fall back to the template channel.",
     "Snare pitch-rise in the build cannot be expressed with FPC pad notes; only density/velocity rise is available."
   ],
-  "date": "2026-12-17",
+  "date": "2026-12-18",
   "defaults": {
     "bpm_range": [
       136,
@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.33.0",
+  "version": "0.35.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -589,6 +589,26 @@
       "rules": [
         "保持コード中でsus2→三和音→sus4の内部運動を試す",
         "arpコード揺らしとは分けて単独で試走し、効果を混同しない"
+      ]
+    }
+  },
+  "trial_candidates_2026_12_18": {
+    "status": "trial_candidate_approved_by_user_2026-12-18",
+    "production_profile": "classic_trance",
+    "note": "試験候補。合否・閾値には使わず好み評価で検証。",
+    "peak_note_rarity_position_length": {
+      "source": "web research 2026-12-18 (consensus-leaning)",
+      "rules": [
+        "高域ピーク音は少なく保ち、希少性で効かせる",
+        "ピークの位置（フレーズ内のどこで到達するか）と長さ（ゲート・持続）を設計変数として記録する",
+        "毎拍ピークを置く装飾にしない"
+      ]
+    },
+    "motif_terminal_variation": {
+      "source": "web research 2026-12-18 (consensus-leaning)",
+      "rules": [
+        "モチーフ提示の繰り返しでは終端だけを変える応答にし、単調さを避ける",
+        "提示部は同一に保ち、変化は終端の到達点・空白・終わり方に絞る"
       ]
     }
   }
