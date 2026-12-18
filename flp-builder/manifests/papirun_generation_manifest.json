@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.35.0",
+  "version": "0.36.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -609,6 +609,32 @@
       "rules": [
         "モチーフ提示の繰り返しでは終端だけを変える応答にし、単調さを避ける",
         "提示部は同一に保ち、変化は終端の到達点・空白・終わり方に絞る"
+      ]
+    }
+  },
+  "trial_candidates_2026_12_18_b": {
+    "status": "trial_candidate_approved_by_user_2026-12-18",
+    "production_profile": "classic_trance",
+    "note": "試験候補。合否・閾値には使わず好み評価で検証。",
+    "arp_accent_7step_cycle": {
+      "source": "web research 2026-12-18 (single claim)",
+      "rules": [
+        "arpアクセントを7ステップ周期でずらし16分グリッドと位相差を作る試走",
+        "classicの直進推進力を壊さない範囲で単独対照"
+      ]
+    },
+    "delayed_vibrato_long_lead": {
+      "source": "web research 2026-12-18 (consensus-leaning)",
+      "rules": [
+        "長音リードには遅延ビブラートを後半だけかける",
+        "短音・arp的奏法には適用しない"
+      ]
+    },
+    "common_tone_voice_leading": {
+      "source": "web research 2026-12-18 (consensus-leaning)",
+      "rules": [
+        "内声は共通音を保持して滑らかにつなぐ",
+        "コード揺らし時も内声の跳躍を抑える"
       ]
     }
   }
