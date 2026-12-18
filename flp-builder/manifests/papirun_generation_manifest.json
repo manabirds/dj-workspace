@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.37.0",
+ "version": "0.38.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -663,6 +663,33 @@
     "短いポルタメント/グライドはレガート単音リードのみ、和音スタブではオフ",
     "arpには適用せず、カウンターライン/長音だけで試す",
     "ピッチディップはclassic外の注意として確定値にしない"
+   ]
+  }
+ },
+ "trial_candidates_2026_12_19_rhythm": {
+  "status": "trial_candidate_approved_by_user_2026-12-19",
+  "production_profile": "classic_trance",
+  "note": "リズム重点。試験候補。合否・閾値には使わず好み評価で検証。サイドチェイン前提の知見はclassic枠から除外。",
+  "hat_velocity_allocation": {
+   "source": "web research 2026-12-19 (aphelion uplifting trance pattern analysis)",
+   "rules": [
+    "オープンHHは全オフビート、velocity 96-102",
+    "クローズドHHは拍頭64-68、「a」は52",
+    "オフビートはオープンHH単独に明け渡し、クローズドHHを重ねない"
+   ]
+  },
+  "bar_end_pickup_clap": {
+   "source": "web research 2026-12-19 (aphelion uplifting trance pattern analysis)",
+   "rules": [
+    "2小節目の最後の16分でクローズドHHを抜き、クラップvelocity 88を置く",
+    "ループ頭へのピックアップとして機能させる"
+   ]
+  },
+  "closed_hat_alternating_velocity": {
+   "source": "web research 2026-12-19 (multiple sources)",
+   "rules": [
+    "クローズドHH 16分はvelocity 100/60の交互を基準に、ゴーストはさらに弱く",
+    "均一velocityのハットは避ける"
    ]
   }
  }
