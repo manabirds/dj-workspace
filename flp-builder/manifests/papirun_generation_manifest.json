@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.41.0",
+ "version": "0.42.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -776,5 +776,17 @@
    "crest_factor_plr_as_generation_metric",
    "final_limiter_true_peak_based"
   ]
+ },
+ "trial_candidates_2026_12_20": {
+  "status": "trial_candidate_approved_by_user_2026-12-20",
+  "production_profile": "classic_trance",
+  "bass_tone_compression": {
+   "rules": [
+    "ratio約3:1、release 100-150msは合意寄り",
+    "attack 5-15msは出典で割れるためA/B検証",
+    "サイドチェインはclassicでは使わず別枠のみ",
+    "数値は検証開始点、固定値ではない"
+   ]
+  }
  }
 }
