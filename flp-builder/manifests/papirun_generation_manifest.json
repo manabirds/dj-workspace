@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.38.0",
+ "version": "0.39.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -690,6 +690,29 @@
    "rules": [
     "クローズドHH 16分はvelocity 100/60の交互を基準に、ゴーストはさらに弱く",
     "均一velocityのハットは避ける"
+   ]
+  }
+ },
+ "trial_candidates_2026_12_19_b": {
+  "status": "trial_candidate_approved_by_user_2026-12-19",
+  "production_profile": "classic_trance",
+  "note": "Web調査2026-12-19 09:12。試験候補、合否・閾値には使わない。数値は出典付き単独主張を含み未検証。",
+  "dotted_eighth_pingpong_delay_bandlimited": {
+   "rules": [
+    "リード/arpのディレイは付点8分ping-pongを基準候補とする",
+    "戻り音は帯域制限し原音・トップラインと競合させない"
+   ]
+  },
+  "rolling_bass_envelope_silence": {
+   "rules": [
+    "rolling bassは各音のエンベロープ終端を無音まで落とし、キックとの隙間を作る",
+    "サイドチェインなしで分離するclassic向け手段として検証"
+   ]
+  },
+  "hat_velocity_hierarchy": {
+   "rules": [
+    "ハットvelocityは拍位置で階層を付ける",
+    "v0.38のハット配分・クローズドHH交互velocityと統合して検証し、重複ルールにしない"
    ]
   }
  }
