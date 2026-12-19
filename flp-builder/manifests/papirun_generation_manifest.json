@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.39.0",
+ "version": "0.40.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -713,6 +713,29 @@
    "rules": [
     "ハットvelocityは拍位置で階層を付ける",
     "v0.38のハット配分・クローズドHH交互velocityと統合して検証し、重複ルールにしない"
+   ]
+  }
+ },
+ "trial_candidates_2026_12_19_c": {
+  "status": "trial_candidate_approved_by_user_2026-12-19",
+  "production_profile": "classic_trance",
+  "note": "Web調査2026-12-19 17:12。試験候補、合否・閾値には使わない。",
+  "arp_3note_polymeter": {
+   "rules": [
+    "3音周期のarpアクセントを16分グリッドに重ねる",
+    "v0.36の7step周期と対照し、推進力を壊さない範囲で検証"
+   ]
+  },
+  "neapolitan_flatII6_V_i": {
+   "rules": [
+    "フレーズ境界で♭II6→V→iのナポリ進行を緊張作りに使う",
+    "12-18承認待ちだったナポリ案を本件で回収"
+   ]
+  },
+  "supersaw_filter_ab": {
+   "rules": [
+    "supersawフィルター設定のA/B対照はシンセパラメーター学習側で回す",
+    "楽曲レビューと混ぜない"
    ]
   }
  }
