@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.40.0",
+ "version": "0.41.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -738,5 +738,43 @@
     "楽曲レビューと混ぜない"
    ]
   }
+ },
+ "trial_candidates_2026_12_19_web_bulk": {
+  "status": "trial_candidate_consensus_only_approved_by_user_2026-12-19",
+  "production_profile": "classic_trance",
+  "note": "Web調査一括2026-12-19。合意/合意寄りのみ。単独主張（arp長音移動、arpレイヤー2軸、breakdown4役割、8小節小フィル毎回変更、リードosc位相対立）は入れていない。数値は固定値でなく検証開始点。合否・閾値には使わない。",
+  "rhythm": [
+   "groove_by_density_velocity_no_swing",
+   "snare_roll_note_value_doubling_8th_16th_32nd",
+   "pre_drop_short_hole_and_reverse_cymbal_long_hole_caution",
+   "kick_bass_phase_polarity_retrigger_check_mono",
+   "sub_band_single_owner_bass_hpf_80_100hz_start",
+   "ride_shaker_as_energy_stage_marker",
+   "clap_snare_role_split_layer_transient_align_or_5_15ms_offset"
+  ],
+  "arp_lead_harmony_melody": [
+   "tresillo_332_topline_accent_half_bar_phase_reset",
+   "inversion_stepwise_bassline_limited_sections",
+   "question_answer_terminal_tones_climax_at_two_thirds",
+   "motif_sequence_plus_fragmentation_8bar",
+   "leap_opposite_step_resolution_strong_beat_chord_tone"
+  ],
+  "arrangement_mix": [
+   "change_hierarchy_8_16_32_bars",
+   "transition_fx_3layers_peak_points_staggered",
+   "trance_gate_avoiding_kick_steps_3_7_11",
+   "dual_reverb_plate_hall_predelay_40_70ms_start",
+   "frequency_band_ownership_table",
+   "frequency_dependent_stereo_width_low_mono_120_150hz",
+   "gain_staging_and_level_matched_reference"
+  ],
+  "general_dtm": [
+   "compressor_attack_release_by_role_and_bpm",
+   "drum_parallel_compression_copy_hpf_80_120hz",
+   "bass_split_band_saturation_sub_clean",
+   "osc_phase_retrigger_bass_pluck_fixed_pad_supersaw_free",
+   "crest_factor_plr_as_generation_metric",
+   "final_limiter_true_peak_based"
+  ]
  }
 }
