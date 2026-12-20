@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.43.0",
+ "version": "0.44.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -803,6 +803,22 @@
    "rules": [
     "arp小節末サステイン＋1音オクターブ下げ",
     "単独主張、推進力を壊さない範囲で検証"
+   ]
+  }
+ },
+ "trial_candidates_2026_12_20_c": {
+  "status": "trial_candidate_approved_by_user_2026_12_20",
+  "production_profile": "classic_trance",
+  "pad_rootless_open_voicing": {
+   "rules": [
+    "パッドのルートレス・オープンボイシング",
+    "合意寄り、ベースとの役割分離で検証"
+   ]
+  },
+  "supersaw_detune_cents_low_suppression": {
+   "rules": [
+    "supersawデチューン8-20セントと低域抑制",
+    "単独主張、シンセパラメーター学習側でA/B"
    ]
   }
  }
