@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.42.0",
+ "version": "0.43.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -786,6 +786,23 @@
     "attack 5-15msは出典で割れるためA/B検証",
     "サイドチェインはclassicでは使わず別枠のみ",
     "数値は検証開始点、固定値ではない"
+   ]
+  }
+ },
+ "trial_candidates_2026_12_20_b": {
+  "status": "trial_candidate_approved_by_user_2026-12-20",
+  "production_profile": "classic_trance",
+  "supersaw_core_wide_layer": {
+   "rules": [
+    "wideをcoreより3-6dB下げるのは単独主張",
+    "7voice・detune25-30%前後は複数出典",
+    "シンセ学習側でA/B、数値は検証開始点"
+   ]
+  },
+  "arp_bar_end_sustain_octave_down": {
+   "rules": [
+    "arp小節末サステイン＋1音オクターブ下げ",
+    "単独主張、推進力を壊さない範囲で検証"
    ]
   }
  }
