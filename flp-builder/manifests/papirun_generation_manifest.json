@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.48.1",
+ "version": "0.48.2",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -910,21 +910,21 @@
     "リバーブセンド前EQ"
    ],
    "sources": "gemini_dtm_knowledge_2026-12-21_2109",
-   "evidence_status": "trial_candidate"
+   "evidence_status": "consensus_leaning"
   },
   "drop_reverb_tightening": {
    "rules": [
     "ドロップ時のリバーブ締め"
    ],
    "sources": "gemini_dtm_knowledge_2026-12-21_2109",
-   "evidence_status": "trial_candidate"
+   "evidence_status": "consensus_leaning"
   },
   "pad_250_500_cleanup": {
    "rules": [
     "パッド250-500Hz整理"
    ],
    "sources": "gemini_dtm_knowledge_2026-12-21_2109",
-   "evidence_status": "trial_candidate"
+   "evidence_status": "consensus_leaning"
   }
  }
 }
