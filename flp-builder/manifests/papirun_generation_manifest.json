@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.45.0",
+ "version": "0.47.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -828,27 +828,78 @@
   "lead_filter_envelope": {
    "rules": [
     "リードのフィルターエンベロープをシンセ学習側で検証"
-   ]
+   ],
+   "evidence_status": "trial_candidate",
+   "sources": "web_research_2026-12-21"
   },
   "dorian_major_iv_borrowing": {
    "rules": [
     "短調Dorian由来メジャーIV借用"
-   ]
+   ],
+   "evidence_status": "trial_candidate",
+   "sources": "web_research_2026-12-21"
   },
   "arp_octave_layer": {
    "rules": [
     "arpオクターブレイヤー"
-   ]
+   ],
+   "evidence_status": "trial_candidate",
+   "sources": "web_research_2026-12-21"
   },
   "ladder_filter_low_loss": {
    "rules": [
     "ラダーフィルターの低域低下に注意、シンセ学習側で検証"
-   ]
+   ],
+   "evidence_status": "trial_candidate",
+   "sources": "web_research_2026-12-21"
   },
   "parallel_major_borrowed_chords": {
    "rules": [
     "平行長調区間の借用和音"
-   ]
+   ],
+   "evidence_status": "trial_candidate",
+   "sources": "web_research_2026-12-21"
   }
+ },
+ "trial_candidates_2026_12_21_b": {
+  "status": "trial_candidate_approved_by_user_2026-12-21",
+  "production_profile": "classic_trance",
+  "velocity_to_filter_cutoff": {
+   "rules": [
+    "velocity→filter cutoff変調",
+    "合意寄り、シンセ学習側で検証"
+   ],
+   "evidence_status": "consensus_leaning",
+   "sources": "web_research_2026-12-21"
+  },
+  "breakdown_2bar_chord_relative_major": {
+   "rules": [
+    "ブレイクダウン2小節1コード＋相対長調リフレーム",
+    "合意寄り、既存pad 2-bar hold等と重複しない範囲で検証"
+   ],
+   "evidence_status": "consensus_leaning",
+   "sources": "web_research_2026-12-21"
+  }
+ },
+ "trial_candidates_2026_12_21_c": {
+  "status": "trial_candidate_approved_by_user_2026-12-21",
+  "production_profile": "classic_trance",
+  "kick_tail_root_tuning": {
+   "rules": [
+    "キックテール200-300ms＋ルートチューニング",
+    "合意寄り、実機/シンセ学習レーン"
+   ],
+   "evidence_status": "consensus_leaning",
+   "sources": "gemini_dtm_knowledge_2026-12-21_1509"
+  },
+  "kick_transient_click_hpf": {
+   "rules": [
+    "トランジェント強調＋3-6kHzクリック＋30Hz HPF",
+    "合意寄り、実機/シンセ学習レーン"
+   ],
+   "evidence_status": "consensus_leaning",
+   "sources": "gemini_dtm_knowledge_2026-12-21_1509"
+  },
+  "source_detail_note": "sourcesは具体ファイル名で記録し、evidence_statusは合意寄り/単独主張を区別する"
  }
 }
