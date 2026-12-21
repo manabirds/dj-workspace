@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.44.0",
+ "version": "0.45.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -819,6 +819,35 @@
    "rules": [
     "supersawデチューン8-20セントと低域抑制",
     "単独主張、シンセパラメーター学習側でA/B"
+   ]
+  }
+ },
+ "trial_candidates_2026_12_21": {
+  "status": "trial_candidate_approved_by_user_2026-12-21",
+  "production_profile": "classic_trance",
+  "lead_filter_envelope": {
+   "rules": [
+    "リードのフィルターエンベロープをシンセ学習側で検証"
+   ]
+  },
+  "dorian_major_iv_borrowing": {
+   "rules": [
+    "短調Dorian由来メジャーIV借用"
+   ]
+  },
+  "arp_octave_layer": {
+   "rules": [
+    "arpオクターブレイヤー"
+   ]
+  },
+  "ladder_filter_low_loss": {
+   "rules": [
+    "ラダーフィルターの低域低下に注意、シンセ学習側で検証"
+   ]
+  },
+  "parallel_major_borrowed_chords": {
+   "rules": [
+    "平行長調区間の借用和音"
    ]
   }
  }
