@@ -103,7 +103,7 @@
   "All clips end within the total bar count; all notes inside pattern length",
   "Section start bars match the structure table"
  ],
- "version": "0.49.1",
+ "version": "0.50.0",
  "reference_tracks": [
   {
    "artist": "System F",
@@ -929,7 +929,7 @@
  },
  "trial_candidates_2026_12_22": {
   "hat_909_choke_decay": {
-   "description": "909系ハットはCH/OHチョーク（OH発音時にCHを止める、909実機の仕様）とディケイ独立制御で裏拍の抜けを作る。チョークは音源仕様として扱い、MIDIノートの重なりで代替しない",
+   "description": "909系ハットはCH発音時にOHをカットするチョーク（909実機仕様）とディケイ独立制御で裏拍の抜けを作る。チョークは音源仕様として扱い、MIDIノートの重なりで代替しない",
    "evidence_status": "consensus_leaning",
    "sources": "gemini_dtm_knowledge_2026-12-22_0839",
    "profile": "classic_trance",
@@ -947,6 +947,26 @@
    "sources": "gemini_dtm_knowledge_2026-12-22_0839",
    "profile": "classic_trance",
    "note": "300-500Hzは検証開始点"
+  }
+ },
+ "trial_candidates_2026_12_22_b": {
+  "lead_role_layering": {
+   "description": "リード役割分離レイヤリング Body/Width/Bite/Air、2-5kHzは1レイヤーのみ担当",
+   "evidence_status": "consensus_leaning",
+   "sources": "gemini_dtm_knowledge_2026-12-22_1256",
+   "profile": "classic_trance"
+  },
+  "top_note_fixed_sus_motion_measure": {
+   "description": "トップノート固定＋sus内声モーションの変動幅1-2音を測定形として記録する（既存知見の測定補足）",
+   "evidence_status": "consensus_leaning",
+   "sources": "gemini_dtm_knowledge_2026-12-22_1256",
+   "profile": "classic_trance"
+  },
+  "arp_3note_polymeter_gate60_compare": {
+   "description": "3音arpポリメトリック回転＋ゲート60%比較設計（ゲート長自体は既存候補と重複、比較設計のみ新規）",
+   "evidence_status": "consensus_leaning",
+   "sources": "gemini_dtm_knowledge_2026-12-22_1256",
+   "profile": "classic_trance"
   }
  }
 }
