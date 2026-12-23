@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.52.0",
+  "version": "0.53.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1033,6 +1033,52 @@
       "test_method": "ビルドアップ終盤4小節固定で①ロールのみ vs ②HPF 20Hz→1kHz vs ③HPF 20Hz→2kHzを一変数A/Bしドロップ頭のインパクトと直前の濁りを評価",
       "evidence_status": "single_claim",
       "sources": "gemini_dtm_knowledge_2026-12-23_1553",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_23_b": {
+    "bass_pattern_switching_offbeat_octave_303": {
+      "description": "ローリング以外のベースパターン切替（パターン分類・役割分けは合意寄り、303制御詳細は単独主張寄り）: オフビート（裏拍1発、低域余白最大）、ダブルオフビート（裏拍ペアで推進力一段上げ）、8分オクターブジャンプ（基音↔+1oct交互）、アシッド303系Accent（指定ノートでカットオフ量と音量を持ち上げ）/Slide（ポルタメント接続）。1937リズム隊是正後に一変数比較する前提",
+      "test_method": "ローリング基準Aに対しドロップ後半等のベースのみオフビートB1／8分オクターブジャンプB2／Accent-Slide付き303 B3へ1種類ずつ差し替え（他固定）",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-23_2145",
+      "profile": "classic_trance"
+    },
+    "wide_pad_envelope_space_design": {
+      "description": "ワイドパッドのエンベロープ・空間設計（原則は合意寄り、数値細部は単独主張寄り）: アタック300-800ms、リリース1.5-3s、HPF150-220Hz（12dB/oct目安）、リード用に1-4kHzを軽く彫り鼻詰まり時700-900Hz減衰、Sideのみ6-8kHz +1-2dB。幅はワイドナーに頼らずユニゾンデチューン段階比較・コーラスrate0.3-0.8Hz・短めピンポンディレイで作る。リバーブHall2.5-3.5s/Pre-delay30-50ms、リターンHPF300-400Hz/LPF6-8kHz。既存pad_250_500_cleanup／reverb_send_pre_eqと重なる部分は二重適用しない。ダッキング／サイドチェインは別枠",
+      "test_method": "現行Warm Pad基準Aに一変数ずつ: B1アタック/リリースのみ、B2 1-4kHzカットのみ、B3ワイドナー無効化＋コーラス幅。モノラル確認併用",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-23_2145",
+      "profile": "classic_trance"
+    },
+    "reverb_delay_return_ms_reverse_swell": {
+      "description": "リバーブ／ディレイ・リターンのMid/Side棲み分け（M/S分離原則は合意寄り）＋リバースリバーブ・スウェル（4-8小節・Decay6-8秒は単独主張）: 芯はMid、空間成分はSide寄り、Side低域はシェルフカット/HPFで整理し10秒モノラルで中抜け確認。スウェルはパッド進行4-8小節を反転→深めリバーブ→再反転してセクション境界へ配置。既存stereo_width_band_map／transition FXと重なる部分は二重適用しない",
+      "test_method": "①リターン低域処理ステレオ共通A vs Sideのみ強めHPF/シェルフB（モノラル切替含む） ②既存ライザーのみA vs リバーススウェル追加/差し替えB",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-23_2145",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_24_web": {
+    "lead_piano_332_rhythm_terminal_variation": {
+      "description": "リード/ピアノの3-3-2リズム（合意寄り）: step 1・4・7・9・12・15、強拍はコードトーン、4小節繰り返しの最後だけ終端変更。既存tresillo 3-3-2トップラインアクセント／motif_terminal_variationと重なる部分は二重適用せず、ピアノ/リードのstep配置具体形として記録",
+      "test_method": "現行リズム基準Aに対し3-3-2配置のみ差し替えたBを一変数比較（音色・コード固定）",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-24_0055 (midiklowd/trancetools)",
+      "profile": "classic_trance"
+    },
+    "ghost_snare_low_velocity_ab": {
+      "description": "ゴーストスネア低velocity A/B（原則は複数出典、数値は不一致）: 主打2/4の間に弱いゴースト1-2発。目安は絶対値20-40／主打30-50%／50-60%と割れるため確定値にせず比較レンジとして記録。1937リズム隊是正後が前提",
+      "test_method": "主打固定でゴースト無しA vs ゴースト有り（velocity帯を変えた複数B）を一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-24_0055 (bouncyaudio/riskfreemix)",
+      "profile": "classic_trance"
+    },
+    "breakdown_32bar_three_phase": {
+      "description": "ブレイクダウン32小節3フェーズ（単独主張）: 1-8 strip／9-24 rebuild／25-32 lift、最後8小節は新規メロディなし、ピアノ提示→supersaw再提示。既存dj_friendly_structure／breakdown_2bar_chord_relative_majorと重なる全体構成部分は二重適用しない",
+      "test_method": "現行ブレイク構成Aに対し3フェーズ配分のみ差し替えたBを比較（コード・音色固定）",
+      "evidence_status": "single_claim",
+      "sources": "web_research_2026-12-24_0055 (myloops)",
       "profile": "classic_trance"
     }
   }
