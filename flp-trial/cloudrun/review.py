@@ -1,0 +1,120 @@
+"""Generate verification report Markdown for generated FLP tracks."""
+from __future__ import annotations
+
+import datetime
+from typing import Any
+
+
+def build_report_md(
+    track_name: str,
+    project_json: dict[str, Any],
+    validation: dict[str, Any],
+    source_mode: str,
+    report_meta: dict[str, Any] | None = None,
+) -> str:
+    """Create a concise Markdown verification report."""
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S JST")
+    meta = project_json.get("meta", {})
+    channels = project_json.get("channels", [])
+    patterns = project_json.get("patterns", [])
+    arrangement = project_json.get("arrangement", [])
+    stats = validation.get("stats", {})
+    rm = report_meta or {}
+
+    status = "PASS (Invalid data 無し)" if validation.get("valid") else "FAIL"
+    manifest_trace_str = (
+        f"v{rm.get('manifest_version', 'unknown')} "
+        f"(sha256={rm.get('manifest_sha256_12', 'unknown')}, "
+        f"match={rm.get('manifest_match', 'UNSPECIFIED')}, "
+        f"commit={rm.get('manifest_commit', 'unknown')})"
+    )
+    dedup_str = rm.get("dedup_status", "UNKNOWN")
+    if rm.get("dedup_reason"):
+        dedup_str += f" ({rm['dedup_reason']})"
+
+    diff = rm.get("note_diff", {})
+    diff_str = f"pitch={diff.get('pitch', 'n/a')}, start={diff.get('start', 'n/a')}, duration={diff.get('duration', 'n/a')}"
+    seed_raw = rm.get("seed_raw", rm.get("seed", "unknown"))
+    seed_int32 = rm.get("seed_int32", (int(seed_raw) & 0x7FFFFFFF) if str(seed_raw).isdigit() else "unknown")
+
+    meta_bpm = float(meta.get("bpm", 0))
+    flp_bpm = float(stats.get("bpm", 0))
+    tempos = stats.get("tempos", [flp_bpm])
+    tempo_indices = stats.get("tempo_indices", [])
+    tempo_consistent = bool(stats.get("tempo_consistent", False))
+    bpm_ok = tempo_consistent and len(tempos) == 1 and abs(meta_bpm - flp_bpm) < 0.1
+    ch_ok = len(channels) == int(stats.get("channels", 0))
+    kc = rm.get("key_check", {})
+    key_ok = bool(kc.get("pass", True))
+    if not bpm_ok or not ch_ok or not key_ok:
+        status = "FAIL (meta/FLP不一致)"
+
+    key_str = f"key={kc.get('key', meta.get('key', '?'))} (in_scale={kc.get('in_scale_pct', 'n/a')}%, sub_root={kc.get('sub_has_root', 'n/a')}, {'PASS' if key_ok else 'FAIL'})"
+
+    m_metrics = rm.get("manifest_metrics", {})
+    manifest_ok_str = (
+        f"kick_vel={m_metrics.get('kick_vel_mean', 'n/a')} (127: {'○' if m_metrics.get('kick_ok') else '×'}), "
+        f"mid_vel={m_metrics.get('mid_vel_mean', 'n/a')} (94-112: {'○' if m_metrics.get('mid_ok') else '×'}), "
+        f"sub_vel={m_metrics.get('sub_vel_mean', 'n/a')} (114: {'○' if m_metrics.get('sub_ok') else '×'}), "
+        f"arp_cutoff={m_metrics.get('arp_cutoff_mean', 'n/a')} (140-175: {'○' if m_metrics.get('arp_ok') else '×'})"
+    )
+
+    lines = [
+        f"# 検証レポート: {track_name}",
+        "",
+        f"- **生成日時**: {now}",
+        f"- **生成方式**: {source_mode}",
+        f"- **fallback_reason**: {rm.get('fallback_reason') or 'none'}",
+        f"- **Manifest証跡**: {manifest_trace_str}",
+        f"- **Seed**: `raw={seed_raw} / int32={seed_int32}`",
+        f"- **FLP MD5**: `{rm.get('flp_md5', 'unknown')}`",
+        f"- **Dedup**: {dedup_str}",
+        f"- **実差分件数**: {diff_str}",
+        f"- **meta/FLP BPM一致**: meta={meta_bpm} / FLP={flp_bpm} (EID156={len(tempos)}件 values={tempos} idx={tempo_indices}, {'PASS' if bpm_ok else 'FAIL'})",
+        f"- **meta/FLP Key一致**: {key_str}",
+        f"- **Channels JSON/FLP実体**: JSON={len(channels)} / FLP={stats.get('channels', 0)} ({'PASS' if ch_ok else 'FAIL'})",
+        f"- **Manifest基準**: {manifest_ok_str}",
+        f"- **ドラム役割別音数**: kick={rm.get('drum_roles', {}).get('kick', 'n/a')} ({rm.get('drum_roles', {}).get('kick_channel', 'n/a')}, vel={rm.get('drum_roles', {}).get('kick_vel', 'n/a')}), snare_clap={rm.get('drum_roles', {}).get('snare_clap', 'n/a')}, hat={rm.get('drum_roles', {}).get('hat', 'n/a')}, other_perc={rm.get('drum_roles', {}).get('other_perc', 'n/a')}",
+        f"- **Leadリバーブ設定**: {rm.get('lead_reverb_setting', 'n/a')}",
+        f"- **state_store_uri**: `{rm.get('state_store_uri', 'unknown')}`",
+        f"- **ステータス**: **{status}**",
+        f"- **BPM / Key**: {meta.get('bpm', 138)} / {meta.get('key', 'Am')}",
+        f"- **ファイルサイズ**: {validation.get('size_bytes', 0):,} bytes",
+    ]
+    if rm.get("state_warning"):
+        lines.append(f"- **State警告**: {rm['state_warning']}")
+    lines.extend([
+        "",
+        "## FLP バイナリ検証結果",
+        f"- **Channels**: {stats.get('channels', 0)} (JSON定義: {len(channels)})",
+        f"- **Patterns**: {stats.get('patterns', 0)} (JSON定義: {len(patterns)})",
+        f"- **Total Notes (`event 224`)**: {stats.get('notes', 0)}",
+        f"- **Playlist Clips (`event 233`)**: {stats.get('playlist_clips', 0)} (Arrangement: {len(arrangement)})",
+        f"- **Total Events**: {stats.get('total_events', 0)}",
+    ])
+
+    if validation.get("errors"):
+        lines.append("")
+        lines.append("### Errors")
+        for err in validation["errors"]:
+            lines.append(f"- {err}")
+
+    if validation.get("warnings"):
+        lines.append("")
+        lines.append("### Warnings")
+        for w in validation["warnings"]:
+            lines.append(f"- {w}")
+
+    lines.extend([
+        "",
+        "## チャンネル構成",
+        "| ID | Name | Preset | Mixer Insert |",
+        "| :--- | :--- | :--- | :--- |",
+    ])
+    for ch in channels:
+        lines.append(
+            f"| `{ch.get('id', '')}` | {ch.get('name', '')} | `{ch.get('preset', '')}` | {ch.get('mixer_insert', '-')} |"
+        )
+
+    lines.append("")
+    return "\n".join(lines)

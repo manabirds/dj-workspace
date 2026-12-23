@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import os
+import struct
 import subprocess
 import time
 from datetime import datetime
@@ -39,6 +40,7 @@ FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-pro",
 ]
+AUDIO_EXTENSIONS = (".wav", ".mp3")
 
 FREQ_BANDS = {
     "ultra_low_20_35Hz": (20, 35),
@@ -72,9 +74,21 @@ def get_file_signature(filepath: Path) -> str:
     return hashlib.md5(raw.encode()).hexdigest()
 
 
+def _collect_audio_files(dirpath: Path) -> list[Path]:
+    """ディレクトリ内の .wav / .mp3 を収集（同名がある場合は .wav を優先）"""
+    by_stem: dict[str, Path] = {}
+    for p in sorted(dirpath.iterdir()):
+        if not p.is_file() or p.suffix.lower() not in AUDIO_EXTENSIONS:
+            continue
+        stem = p.stem
+        if stem not in by_stem or p.suffix.lower() == ".wav":
+            by_stem[stem] = p
+    return sorted(by_stem.values(), key=lambda x: x.name)
+
+
 def get_dir_signature(dirpath: Path) -> str:
     parts = []
-    for p in sorted(dirpath.glob("*.wav")):
+    for p in _collect_audio_files(dirpath):
         stat = p.stat()
         parts.append(f"{p.name}_{stat.st_size}_{stat.st_mtime}")
     return hashlib.md5("|".join(parts).encode()).hexdigest()
@@ -253,8 +267,11 @@ def analyze_wav(
     except Exception:
         estimated_bpm = 0.0
 
+    ext = wav_path.suffix.lower().lstrip(".")
     result = {
         "file_name": wav_path.name,
+        "source_format": ext,
+        "is_lossy_compressed": ext == "mp3",
         "duration_sec": round(len(mono) / sr, 1),
         "sample_rate": sr,
         "estimated_bpm": estimated_bpm,
@@ -280,9 +297,9 @@ def analyze_wav(
 # 2b. 複数ステム一括比較解析
 # ==========================================
 def analyze_stems_directory(stem_dir: Path, segment_sec: float = 15.0) -> dict:
-    wav_files = sorted(stem_dir.glob("*.wav"))
+    wav_files = _collect_audio_files(stem_dir)
     if not wav_files:
-        raise FileNotFoundError(f"ステムWAVが見つかりません: {stem_dir}")
+        raise FileNotFoundError(f"ステム音声ファイルが見つかりません: {stem_dir}")
 
     stems: dict[str, dict] = {}
     for wav_path in wav_files:
@@ -367,9 +384,106 @@ def analyze_stems_directory(stem_dir: Path, segment_sec: float = 15.0) -> dict:
 # ==========================================
 # 3. FLP プロジェクト構造解析
 # ==========================================
+def _parse_flp_binary_fallback(flp_path: Path) -> dict:
+    """pyflp非対応バージョン(FL26等)向けの純粋Pythonバイナリ検証フォールバック"""
+    data = flp_path.read_bytes()
+    if len(data) < 22 or data[:4] != b"FLhd" or data[14:18] != b"FLdt":
+        return {
+            "flp_file": flp_path.name,
+            "valid_flp_binary": False,
+            "detail": "Invalid FLhd/FLdt header",
+        }
+    _, _, _, _, ppq = struct.unpack("<4sIHHH", data[:14])
+    dt_size = struct.unpack("<I", data[18:22])[0]
+    pos = 22
+    end = min(len(data), 22 + dt_size)
+    truncated = (22 + dt_size) > len(data)
+
+    event_counts: dict[int, int] = {}
+    tempo = None
+    channel_names: list[str] = []
+    playlist_bytes = 0
+    invalid_data = truncated
+
+    try:
+        while pos < end:
+            eid = data[pos]
+            pos += 1
+            if eid < 64:
+                if pos + 1 > end:
+                    invalid_data = True
+                    break
+                pos += 1
+            elif eid < 128:
+                if pos + 2 > end:
+                    invalid_data = True
+                    break
+                pos += 2
+            elif eid < 192:
+                # FL Studio 26.x header quirk: EID 172 right before EID 192 ("FL Studio ...") has 3 payload bytes
+                if (
+                    eid == 172
+                    and pos + 11 <= end
+                    and data[pos : pos + 4] == b"\x01\x01\x00\xc0"
+                    and data[pos + 5 : pos + 11] == b"F\x00L\x00 \x00"
+                ):
+                    pos += 3
+                    event_counts[eid] = event_counts.get(eid, 0) + 1
+                    continue
+                if pos + 4 > end:
+                    invalid_data = True
+                    break
+                val = data[pos : pos + 4]
+                pos += 4
+                if eid == 156:
+                    tempo = round(struct.unpack("<I", val)[0] / 1000.0, 2)
+            else:
+                sz = 0
+                shift = 0
+                while pos < end:
+                    b = data[pos]
+                    pos += 1
+                    sz |= (b & 0x7F) << shift
+                    if not (b & 0x80):
+                        break
+                    shift += 7
+                if pos + sz > end:
+                    invalid_data = True
+                    break
+                val = data[pos : pos + sz]
+                pos += sz
+                if eid == 203:
+                    name = val.decode("utf-16-le", errors="ignore").rstrip("\x00")
+                    if name:
+                        channel_names.append(name)
+                elif eid == 233:
+                    playlist_bytes += len(val)
+            event_counts[eid] = event_counts.get(eid, 0) + 1
+    except Exception as ex:
+        return {
+            "flp_file": flp_path.name,
+            "valid_flp_binary": False,
+            "detail": f"Binary parse error: {ex}",
+        }
+
+    return {
+        "flp_file": flp_path.name,
+        "parser_mode": "binary_fallback",
+        "valid_flp_binary": not invalid_data,
+        "ppq": ppq,
+        "tempo": tempo,
+        "total_events": sum(event_counts.values()),
+        "event_216_automation_count": event_counts.get(216, 0),
+        "event_233_playlist_clips_bytes": playlist_bytes,
+        "event_236_mixer_count": event_counts.get(236, 0),
+        "channel_count": len(channel_names),
+        "channels_sample": channel_names[:30],
+    }
+
+
 def parse_flp(flp_path: Path) -> dict:
     if not HAS_PYFLP:
-        return {"status": "pyflp_not_installed"}
+        return _parse_flp_binary_fallback(flp_path)
     try:
         project = pyflp.parse(str(flp_path))
         channels = [
@@ -390,13 +504,17 @@ def parse_flp(flp_path: Path) -> dict:
         ]
         return {
             "flp_file": flp_path.name,
+            "parser_mode": "pyflp",
+            "valid_flp_binary": True,
             "tempo": getattr(project, "tempo", None),
             "channel_count": len(channels),
             "channels_sample": channels[:30],
             "named_mixer_inserts": inserts,
         }
     except Exception as e:
-        return {"status": "parse_warning", "flp_file": flp_path.name, "detail": str(e)}
+        fb = _parse_flp_binary_fallback(flp_path)
+        fb["pyflp_warning"] = str(e)
+        return fb
 
 
 def find_matching_flp(target_path: Path) -> dict | None:
@@ -485,7 +603,7 @@ def analyze_project_json(json_path: Path) -> dict:
         role = ch.get("role", "")
         fx = ch.get("fx", [])
         if ins is not None:
-            insert_groups.setdefault(ins, []).append(f"{name} ({ch.get('plugin', '')})")
+            insert_groups.setdefault(ins, []).append((role.lower(), f"{name} ({ch.get('plugin', '')})"))
 
         if ("bass" in role.lower() or "sub" in name.lower()) and any(
             bad in f for f in fx for bad in ("Flanger", "Chorus", "Phaser", "Reeverb")
@@ -518,9 +636,9 @@ def analyze_project_json(json_path: Path) -> dict:
             )
 
     insert_conflicts = [
-        {"mixer_insert": ins, "channels": chs}
+        {"mixer_insert": ins, "channels": [label for _, label in chs]}
         for ins, chs in sorted(insert_groups.items())
-        if len(chs) > 1
+        if len(chs) > 1 and not all(r in ("fx", "sfx") for r, _ in chs)
     ]
 
     # --- 2. タイムライン展開 & 不協和音 / 低域濁り / スケール外音解析 ---
@@ -626,6 +744,55 @@ def analyze_project_json(json_path: Path) -> dict:
                             }
                         )
 
+    # --- 3. Manifest リード比率 & FX 役割監査 ---
+    lead_notes_midi: list[int] = []
+    for p in data.get("patterns", []):
+        for tr in p.get("tracks", []):
+            ch_info = ch_map.get(tr.get("channel_id", ""), {})
+            if ch_info.get("role", "").lower() == "lead":
+                for n in tr.get("notes", []):
+                    m = _pitch_to_midi(n.get("pitch", ""))
+                    if m is not None:
+                        lead_notes_midi.append(m)
+
+    root_pc = None
+    key_str = meta.get("key")
+    if key_str:
+        k = key_str.strip()
+        rname = k[:-1].upper() if (k.lower().endswith("m") and not k.lower().endswith("maj")) else k.replace("maj", "").strip().upper()
+        root_pc = _NOTE_BASE.get(rname)
+
+    lead_ratio_audit: dict = {"total_lead_notes": len(lead_notes_midi)}
+    if lead_notes_midi and root_pc is not None:
+        root_cnt = sum(1 for m in lead_notes_midi if (m % 12) == root_pc)
+        # ルート音から7度以上（短7度=10半音以上、または音域的にルート基準オクターブ上の7度以上相当: mod 12 >= 10 または 0/オクターブ上）
+        seventh_plus_cnt = sum(1 for m in lead_notes_midi if ((m - root_pc) % 12) >= 10)
+        root_ratio = round(root_cnt / len(lead_notes_midi), 3)
+        seventh_ratio = round(seventh_plus_cnt / len(lead_notes_midi), 3)
+        lead_ratio_audit.update(
+            {
+                "root_ratio": root_ratio,
+                "root_target_min": 0.20,
+                "root_passed": root_ratio >= 0.20,
+                "seventh_or_higher_ratio": seventh_ratio,
+                "seventh_target_min": 0.60,
+                "seventh_passed": seventh_ratio >= 0.60,
+            }
+        )
+
+    audio_clips = arrangement.get("audio_clips", [])
+    fx_roles = {"fade_in_riser": 0, "explode_impact_fall": 0, "fill_in_glitch": 0, "other": 0}
+    for ac in audio_clips:
+        text = f"{ac.get('sample_id', '')} {ac.get('name', '')}".lower()
+        if any(w in text for w in ("riser", "rise", "sweep", "rev", "reverse")):
+            fx_roles["fade_in_riser"] += 1
+        elif any(w in text for w in ("hit", "impact", "fall", "down", "boom")):
+            fx_roles["explode_impact_fall"] += 1
+        elif any(w in text for w in ("glitch", "fill", "stutter", "roll")):
+            fx_roles["fill_in_glitch"] += 1
+        else:
+            fx_roles["other"] += 1
+
     return {
         "design_file": json_path.name,
         "meta": meta,
@@ -644,6 +811,130 @@ def analyze_project_json(json_path: Path) -> dict:
             "out_of_scale_count": len(out_of_scale_samples),
             "out_of_scale_sample": out_of_scale_samples[:15],
         },
+        "lead_ratio_audit": lead_ratio_audit,
+        "fx_role_audit": {
+            "total_audio_clips": len(audio_clips),
+            "roles": fx_roles,
+        },
+    }
+
+
+def compute_selector_score(
+    wav_metrics: dict | None,
+    flp_metrics: dict | None,
+    design_audit: dict | None,
+) -> dict:
+    """Cloud Run / ローカルパイプラインの Selector 用総合スコア (0-100) と採用判定を算出する"""
+    breakdown: dict[str, float] = {}
+    reasons: list[str] = []
+
+    # 1. FLP 構造健全性 (20点)
+    flp_score = 0.0
+    if isinstance(flp_metrics, dict) and flp_metrics.get("valid_flp_binary"):
+        flp_score += 10.0
+        if flp_metrics.get("event_216_automation_count", 0) > 0 or flp_metrics.get("parser_mode") == "pyflp":
+            flp_score += 5.0
+        else:
+            reasons.append("FLPにevent216(Automation/Link)が検出されませんでした")
+        if flp_metrics.get("event_233_playlist_clips_bytes", 0) > 0 or flp_metrics.get("parser_mode") == "pyflp":
+            flp_score += 5.0
+        else:
+            reasons.append("FLPのPlaylistクリップ(event233)が空です")
+    elif flp_metrics is None:
+        flp_score = 10.0  # FLP未指定時は中立
+    else:
+        reasons.append("FLPバイナリ検証エラー(Invalid dataの可能性)")
+    breakdown["flp_structure_20"] = flp_score
+
+    # 2. ミキサー・FX 健全性 (25点)
+    mixer_score = 25.0
+    if isinstance(design_audit, dict) and "mixer_audit" in design_audit:
+        ma = design_audit["mixer_audit"]
+        c_cnt = len(ma.get("insert_conflicts", []))
+        w_cnt = len(ma.get("fx_warnings", []))
+        if c_cnt:
+            mixer_score -= c_cnt * 10.0
+            reasons.append(f"Mixer Insert重複が {c_cnt} 件あります")
+        if w_cnt:
+            mixer_score -= w_cnt * 5.0
+            reasons.append(f"FX配線警告が {w_cnt} 件あります")
+        mixer_score = max(0.0, mixer_score)
+    breakdown["mixer_fx_25"] = mixer_score
+
+    # 3. 和声・MIDI・Manifest 健全性 (30点)
+    harmony_score = 30.0
+    if isinstance(design_audit, dict) and "harmony_and_midi_audit" in design_audit:
+        ha = design_audit["harmony_and_midi_audit"]
+        sc = ha.get("semitone_clash_count", 0)
+        if sc > 0:
+            penalty = min(12.0, sc * 0.5)
+            harmony_score -= penalty
+            reasons.append(f"半音衝突(不協和音)が {sc} 件検出されました")
+        oos = ha.get("out_of_scale_count", 0)
+        if oos > 15:
+            harmony_score -= 5.0
+            reasons.append(f"スケール外音が {oos} 件あります")
+        if ha.get("bass_on_kick_beat_count", 0) > 0:
+            harmony_score -= 5.0
+            reasons.append("Kick拍頭にBassノートが被っています")
+        lr = design_audit.get("lead_ratio_audit", {})
+        if lr.get("root_passed") is False:
+            harmony_score -= 4.0
+            reasons.append(f"リードのルート音比率({lr.get('root_ratio')})が20%未満です")
+        if lr.get("seventh_passed") is False:
+            harmony_score -= 4.0
+            reasons.append(f"リードの7度以上比率({lr.get('seventh_or_higher_ratio')})が60%未満です")
+        harmony_score = max(0.0, round(harmony_score, 1))
+    breakdown["harmony_manifest_30"] = harmony_score
+
+    # 4. 音響メトリクス (25点)
+    max_possible = 75.0
+    if isinstance(wav_metrics, dict):
+        max_possible = 100.0
+        audio_score = 0.0
+        lufs = wav_metrics.get("integrated_lufs")
+        if lufs is not None and -14.0 <= lufs <= -9.0:
+            audio_score += 8.0
+        elif lufs is not None:
+            audio_score += 3.0
+            reasons.append(f"LUFS({lufs})が目標帯(-10.5〜-11.5付近)から外れています")
+
+        peak = wav_metrics.get("sample_peak_dbfs", 0.0)
+        if peak <= -0.3:
+            audio_score += 5.0
+        else:
+            reasons.append(f"ピーク({peak} dBFS)がクリッピング域に近接しています")
+
+        crest = wav_metrics.get("crest_factor_db", 0.0)
+        if crest >= 6.5:
+            audio_score += 6.0
+        else:
+            audio_score += 2.0
+            reasons.append(f"クレストファクター({crest} dB)が低く過圧縮気味です")
+
+        phase = wav_metrics.get("stereo_phase_correlation", 0.0)
+        if phase >= 0.30:
+            audio_score += 6.0
+        else:
+            reasons.append(f"位相相関係数({phase})が +0.30 未満でモノラル互換性に懸念があります")
+        breakdown["audio_metrics_25"] = audio_score
+
+    raw_total = sum(breakdown.values())
+    normalized = round((raw_total / max_possible) * 100.0, 1)
+    if normalized >= 80.0:
+        decision = "adopt"
+    elif normalized >= 55.0:
+        decision = "fix"
+    else:
+        decision = "regenerate"
+
+    return {
+        "score_100": normalized,
+        "raw_score": round(raw_total, 1),
+        "max_possible": max_possible,
+        "decision": decision,
+        "breakdown": breakdown,
+        "reasons": reasons,
     }
 
 
@@ -1022,7 +1313,7 @@ def main() -> None:
     else:
         wav_files = []
         for wd in watch_dirs:
-            wav_files.extend(sorted(wd.glob("*.wav")))
+            wav_files.extend(_collect_audio_files(wd))
         if args.include_flp:
             wav_stems = {w.stem for w in wav_files}
             for wd in watch_dirs:
@@ -1032,7 +1323,7 @@ def main() -> None:
 
     if not wav_files and not stem_targets and not flp_targets:
         dirs_str = ", ".join(str(d) for d in watch_dirs)
-        print(f"対象ファイルなし: {dirs_str} に .wav を配置してください。")
+        print(f"対象ファイルなし: {dirs_str} に .wav / .mp3 を配置してください。")
         return
 
     for wav_path in wav_files:
@@ -1041,7 +1332,7 @@ def main() -> None:
         if not args.force and state["processed_files"].get(state_key) == sig:
             continue
 
-        print(f"新規/更新WAV検知: {wav_path}")
+        print(f"新規/更新音声検知: {wav_path}")
         if not is_file_ready(wav_path, wait_sec=0.5 if args.analyze_only else 2.0):
             print(f"書き込み中のためスキップします: {wav_path.name}")
             continue
@@ -1051,18 +1342,23 @@ def main() -> None:
         design_info = find_matching_design_json(wav_path)
         if design_info and isinstance(flp_metrics, dict):
             flp_metrics["flp_builder_design"] = design_info
+        selector = compute_selector_score(wav_metrics, flp_metrics, design_info)
 
         if args.analyze_only:
             out_json = out_dir / f"{timestamp}_{wav_path.stem}_metrics.json"
             out_json.write_text(
                 json.dumps(
-                    {"wav_metrics": wav_metrics, "flp_metrics": flp_metrics},
+                    {
+                        "selector": selector,
+                        "wav_metrics": wav_metrics,
+                        "flp_metrics": flp_metrics,
+                    },
                     indent=2,
                     ensure_ascii=False,
                 ),
                 encoding="utf-8",
             )
-            print(f"[ANALYZE-ONLY] 解析JSON出力: {out_json}")
+            print(f"[ANALYZE-ONLY] 解析JSON出力: {out_json} (score={selector['score_100']}, decision={selector['decision']})")
         else:
             report_md = generate_review_report(
                 wav_path, wav_metrics, flp_metrics, guide_text, model_name=args.model
@@ -1085,18 +1381,23 @@ def main() -> None:
         flp_metrics = parse_flp(flp_path)
         design_audit = find_matching_design_json(flp_path)
         notes_md = find_matching_notes_md(flp_path)
+        selector = compute_selector_score(None, flp_metrics, design_audit)
 
         if args.analyze_only:
             out_json = out_dir / f"{timestamp}_{flp_path.stem}_project_metrics.json"
             out_json.write_text(
                 json.dumps(
-                    {"flp_metrics": flp_metrics, "design_audit": design_audit},
+                    {
+                        "selector": selector,
+                        "flp_metrics": flp_metrics,
+                        "design_audit": design_audit,
+                    },
                     indent=2,
                     ensure_ascii=False,
                 ),
                 encoding="utf-8",
             )
-            print(f"[ANALYZE-ONLY] プロジェクト解析JSON出力: {out_json}")
+            print(f"[ANALYZE-ONLY] プロジェクト解析JSON出力: {out_json} (score={selector['score_100']}, decision={selector['decision']})")
         else:
             report_md = generate_project_review_report(
                 flp_path, flp_metrics, design_audit, notes_md, guide_text, model_name=args.model

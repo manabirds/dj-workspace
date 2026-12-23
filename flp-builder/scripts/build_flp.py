@@ -75,8 +75,18 @@ def parse_flp_events(data: bytes) -> tuple[bytes, int, list[tuple[int, bytes]]]:
             val = data[pos : pos + 2]
             pos += 2
         elif eid < 192:
-            val = data[pos : pos + 4]
-            pos += 4
+            # FL Studio 26.x header quirk: EID 172 right before EID 192 ("FL Studio ...") has 3 payload bytes
+            if (
+                eid == 172
+                and pos + 11 <= end
+                and data[pos : pos + 4] == b"\x01\x01\x00\xc0"
+                and data[pos + 5 : pos + 11] == b"F\x00L\x00 \x00"
+            ):
+                val = data[pos : pos + 3]
+                pos += 3
+            else:
+                val = data[pos : pos + 4]
+                pos += 4
         else:
             sz = 0
             shift = 0
@@ -345,25 +355,32 @@ def build_flp_from_template(
     header_14, ppq, events = parse_flp_events(template_bytes)
     magic, hdr_sz, fmt, template_channels, _ = struct.unpack("<4sIHHH", header_14)
 
-    # 1. Update or insert Tempo (156)
+    # 1. Update all Tempo (156) events (no break; deduplicate to 1 event)
     bpm = float(project["meta"]["bpm"])
     tempo_bytes = struct.pack("<I", int(round(bpm * 1000)))
-    tempo_updated = False
-    for idx, (eid, _) in enumerate(events):
-        if eid == EID_TEMPO:
-            events[idx] = (EID_TEMPO, tempo_bytes)
-            tempo_updated = True
-            break
-    if not tempo_updated:
-        insert_idx = next(
-            (i + 1 for i, (eid, _) in enumerate(events) if eid == EID_FL_VERSION),
-            0,
-        )
-        events.insert(insert_idx, (EID_TEMPO, tempo_bytes))
+    events = [(eid, val) for eid, val in events if eid != EID_TEMPO]
+    insert_idx = next(
+        (i + 1 for i, (eid, _) in enumerate(events) if eid == EID_FL_VERSION),
+        0,
+    )
+    events.insert(insert_idx, (EID_TEMPO, tempo_bytes))
 
     # 2. Dynamically append .fst or sample channels
+    # If template has only a single unused default "Sampler" channel and all JSON channels resolve,
+    # strip the template's dummy Sampler so FLP channel count matches JSON 1:1.
+    template_ch_names = [
+        val.decode("utf-16-le", errors="ignore").rstrip("\x00")
+        for eid, val in events
+        if eid == EID_CHANNEL_NAME
+    ]
+    can_strip_dummy_sampler = (
+        template_channels == 1
+        and template_ch_names == ["Sampler"]
+        and len(project.get("channels", [])) > 0
+    )
+
     channel_index_map: dict[str, int] = {}
-    total_channels = template_channels
+    total_channels = 0 if can_strip_dummy_sampler else template_channels
     new_channel_events: list[tuple[int, bytes]] = []
     sampler_tpl_path = (presets_dir / "FPC_Drums.fst") if presets_dir else None
     sampler_tpl_bytes = sampler_tpl_path.read_bytes() if (sampler_tpl_path and sampler_tpl_path.is_file()) else None
@@ -434,6 +451,18 @@ def build_flp_from_template(
         audio_clip_entries.append((ch_idx, clip))
 
     if new_channel_events:
+        if can_strip_dummy_sampler and len(channel_index_map) == len(project.get("channels", [])):
+            ch_start = next((i for i, (eid, _) in enumerate(events) if eid == EID_NEW_CHANNEL), None)
+            ch_end = next(
+                (
+                    i
+                    for i, (eid, _) in enumerate(events)
+                    if eid in (EID_NEW_PATTERN, EID_NEW_ARRANGEMENT, EID_MIXER_PARAMS)
+                ),
+                None,
+            )
+            if ch_start is not None and ch_end is not None and ch_start < ch_end:
+                del events[ch_start:ch_end]
         # Insert new channels right after existing channels (before patterns/arrangements/mixer)
         insert_pos = next(
             (
@@ -468,7 +497,9 @@ def build_flp_from_template(
         notes_blob = bytearray()
         raw_notes: list[tuple[int, int, int, int, int, int]] = []
         for track in pat.get("tracks", []):
-            rack_ch = channel_index_map.get(track["channel_id"], 0)
+            if track["channel_id"] not in channel_index_map:
+                continue
+            rack_ch = channel_index_map[track["channel_id"]]
             for note in track.get("notes", []):
                 pos_tick = max(0, int(round(note["start_beat"] * ppq)))
                 dur_tick = max(1, int(round(note["duration_beat"] * ppq)))
