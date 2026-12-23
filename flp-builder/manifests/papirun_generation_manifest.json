@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.51.0",
+  "version": "0.52.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1010,6 +1010,29 @@
       "test_method": "一変数A/B: A直前1拍までキック・ベース継続 / B最終1拍のみキック・ベースをミュート（FX残響・リバース維持）",
       "evidence_status": "consensus_leaning",
       "sources": "gemini_dtm_knowledge_2026-12-22_2103",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_23": {
+    "stereo_width_band_map_sub_octave_balance": {
+      "description": "帯域別ステレオ幅5帯域マップ（単独主張・シンセ学習／実機A/Bレーン）: 20-120Hz実質モノラル（SideはMid比-15〜-20dB）、120-400Hzほぼモノラル、400Hz-2kHz適度な広がり、2-8kHzワイド、8kHz+非常にワイド。既存sub_mid_crossover_splitの上位の全体マップとして記録し二重適用しない。新規分は5帯域の目標値とサブ+1oct倍音バランスA/B",
+      "test_method": "キック・ベース固定で①低域ステレオ処理なし vs 120Hz以下モノラル化＋120-400Hz Side抑制。次に②サブ+1oct倍音バランス±1.5dBを別変数で比較",
+      "evidence_status": "single_claim",
+      "sources": "gemini_dtm_knowledge_2026-12-23_1553",
+      "profile": "classic_trance"
+    },
+    "kick_bass_polarity_test_before_ducking": {
+      "description": "キック＆ベースのマスキング vs 位相打ち消し切り分け作業順序（単独主張）。新規分は順序のみ: ①キック＋ベースのみソロ＆モノラル化→②ベース極性反転を比較し差があれば先に極性・タイミング修正→③ダッキング無しで音量バランス確定。既存kick_bass_phase_polarity_retrigger_check_monoに隣接。classicではサイドチェイン不使用、最小限ダッキングは別枠",
+      "test_method": "ダッキング無し・モノラルで通常極性 vs ベース極性反転を一変数A/Bし低域の芯とピークを記録。採用後にレベル差±1〜2dB比較",
+      "evidence_status": "single_claim",
+      "sources": "gemini_dtm_knowledge_2026-12-23_1553",
+      "profile": "classic_trance"
+    },
+    "predrop_hpf_sweep_roll_lowend_reset": {
+      "description": "ドロップ前2-4小節のスネア／タムロール＋HPFスイープによる低域リセット（単独主張）。新規分はHPF 20Hz→2kHzを4小節かけてスイープする数値目安のみ。既存snare roll音価倍化・three_layer_riser_impact_predrop_gapと二重適用しない",
+      "test_method": "ビルドアップ終盤4小節固定で①ロールのみ vs ②HPF 20Hz→1kHz vs ③HPF 20Hz→2kHzを一変数A/Bしドロップ頭のインパクトと直前の濁りを評価",
+      "evidence_status": "single_claim",
+      "sources": "gemini_dtm_knowledge_2026-12-23_1553",
       "profile": "classic_trance"
     }
   }
