@@ -9,9 +9,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
 from build_flp import parse_flp_events  # noqa: E402
+from sample_guard import audit_and_remediate_flp_bytes, load_samples_manifest  # noqa: E402
 
 
-def validate_flp(flp_path: pathlib.Path) -> dict:
+def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -> dict:
     """Validate an FLP binary file for structural integrity and required events."""
     raw = flp_path.read_bytes()
     result = {
@@ -56,6 +57,14 @@ def validate_flp(flp_path: pathlib.Path) -> dict:
         if eid == 203
     ]
 
+    manifest = samples_manifest if samples_manifest is not None else load_samples_manifest()
+    _, sample_audit = audit_and_remediate_flp_bytes(
+        raw,
+        flp_label=flp_path.name,
+        samples_manifest=manifest,
+        replace_missing=False,
+    )
+
     result["stats"] = {
         "ppq": ppq,
         "bpm": flp_bpm,
@@ -69,6 +78,18 @@ def validate_flp(flp_path: pathlib.Path) -> dict:
         "notes": total_notes,
         "playlist_clips": total_clips,
         "total_events": len(events),
+        "samples_total": sample_audit["total_samples"],
+        "samples_missing": sample_audit["missing_count"],
+        "sample_check_pass": sample_audit["missing_count"] == 0,
+        "sample_refs": [
+            {
+                "channel": s.get("channel_name", ""),
+                "path": s.get("raw_path", ""),
+                "ok": s.get("ok", False),
+                "reason": s.get("reason", ""),
+            }
+            for s in sample_audit.get("checked", [])
+        ],
     }
 
     if ch_count < 4:
@@ -79,6 +100,11 @@ def validate_flp(flp_path: pathlib.Path) -> dict:
         result["errors"].append(f"Too few notes: {total_notes}")
     if total_clips < 4:
         result["errors"].append(f"Too few playlist clips (event 233): {total_clips}")
+    if sample_audit["missing_count"] > 0:
+        missing_paths = [m["raw_path"] for m in sample_audit["missing"]]
+        result["errors"].append(
+            f"Missing sample references ({sample_audit['missing_count']}): {missing_paths}"
+        )
 
     result["valid"] = len(result["errors"]) == 0
     return result

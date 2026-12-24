@@ -614,7 +614,26 @@ def build_flp_from_template(
             mixer_fx_map[int(ch.get("mixer_insert", 0))] = list(fx_names)
     inject_mixer_fx(events, mixer_fx_map, presets_dir)
 
-    return serialize_flp_events(header_14, events)
+    out_bytes = serialize_flp_events(header_14, events)
+    from sample_guard import audit_and_remediate_flp_bytes
+
+    out_bytes, sample_audit = audit_and_remediate_flp_bytes(
+        out_bytes,
+        flp_label=str(project.get("meta", {}).get("title", "generated.flp")),
+        samples_manifest=samples_manifest,
+        replace_missing=True,
+    )
+    for rep in sample_audit.get("replacements", []):
+        print(
+            f"[sample_guard] Replaced missing sample on '{rep['channel_name']}': "
+            f"{rep['original']} -> {rep['replacement']}"
+        )
+    for unres in sample_audit.get("unresolvable", []):
+        print(
+            f"[sample_guard][WARN] Unresolvable missing sample on '{unres.get('channel_name', '')}': "
+            f"{unres.get('raw_path')}"
+        )
+    return out_bytes
 
 
 def write_build_report(out_path: Path, project: dict) -> Path:
@@ -709,6 +728,18 @@ def main() -> None:
         default=Path(r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe"),
         help="Path to FL64.exe for --render.",
     )
+    parser.add_argument(
+        "--render-timeout",
+        type=int,
+        default=120,
+        help="Timeout in seconds for FL64.exe --render.",
+    )
+    parser.add_argument(
+        "--audit-log",
+        type=Path,
+        default=None,
+        help="Optional JSONL log path for sample preflight and render status.",
+    )
     args = parser.parse_args()
 
     project = json.loads(args.input_json.read_text(encoding="utf-8"))
@@ -749,15 +780,18 @@ def main() -> None:
     print(f"Wrote {report_path}")
 
     if args.render:
-        if not args.fl_exe.is_file():
-            raise FileNotFoundError(f"FL64.exe not found at: {args.fl_exe}")
-        print(f"Rendering WAV via {args.fl_exe.name}...")
-        subprocess.run(
-            [str(args.fl_exe), "/R", "/Ewav", str(out_path.resolve())],
-            check=True,
+        from sample_guard import safe_render_flp
+
+        render_res = safe_render_flp(
+            out_path,
+            args.fl_exe,
+            samples_manifest=manifest,
+            replace_missing=True,
+            timeout_sec=args.render_timeout,
+            log_path=args.audit_log,
         )
-        wav_path = out_path.with_suffix(".wav")
-        if wav_path.is_file():
+        if render_res.get("rendered") and render_res.get("wav_path"):
+            wav_path = Path(render_res["wav_path"])
             print(f"Rendered: {wav_path} ({wav_path.stat().st_size} bytes)")
 
 

@@ -72,6 +72,11 @@ def build_report_md(
         f"arp_cutoff={m_metrics.get('arp_cutoff_mean', 'n/a')} (140-175: {'○' if m_metrics.get('arp_ok') else '×'})"
     )
 
+    sample_total = int(stats.get("samples_total", 0))
+    sample_missing = int(stats.get("samples_missing", 0))
+    sample_ok = bool(stats.get("sample_check_pass", sample_missing == 0))
+    sample_str = f"参照={sample_total}件 / 欠落={sample_missing}件 ({'PASS' if sample_ok else 'FAIL'})"
+
     lines = [
         f"# 検証レポート: {track_name}",
         "",
@@ -93,6 +98,7 @@ def build_report_md(
         f"- **meta/FLP BPM一致**: meta={meta_bpm} / FLP={flp_bpm} (EID156={len(tempos)}件 values={tempos} idx={tempo_indices}, {'PASS' if bpm_ok else 'FAIL'})",
         f"- **meta/FLP Key一致**: {key_str}",
         f"- **Channels JSON/FLP実体**: JSON={len(channels)} / FLP={stats.get('channels', 0)} ({'PASS' if ch_ok else 'FAIL'})",
+        f"- **サンプル素材実在検証**: {sample_str}",
         f"- **Manifest基準**: {manifest_ok_str}",
         f"- **ドラム役割別音数**: kick={rm.get('drum_roles', {}).get('kick', 'n/a')} ({rm.get('drum_roles', {}).get('kick_channel', 'n/a')}, vel={rm.get('drum_roles', {}).get('kick_vel', 'n/a')}), snare_clap={rm.get('drum_roles', {}).get('snare_clap', 'n/a')}, hat={rm.get('drum_roles', {}).get('hat', 'n/a')}, other_perc={rm.get('drum_roles', {}).get('other_perc', 'n/a')}",
         f"- **Leadリバーブ設定**: {rm.get('lead_reverb_setting', 'n/a')}",
