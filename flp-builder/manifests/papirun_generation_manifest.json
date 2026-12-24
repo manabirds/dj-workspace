@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.56.0",
+  "version": "0.57.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1151,6 +1151,30 @@
       "test_method": "長音位置のみ／S字カーブのみを基準と一変数比較",
       "evidence_status": "single_claim",
       "sources": "gemini_dtm_knowledge_2026-12-23_1245",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_24_d": {
+    "kick_tail_root_fifth_tuning_bass_bus_hpf_notch": {
+      "description": "キックテール45-65Hzのルート/5度合わせ＋ベースバスHPF25-30Hz・55-65Hz付近ノッチ（原則は合意寄り、数値は確定値にしない）。ローリングベース1/32短縮＋Amp A0ms/D約40ms/S0は単独主張寄りのため含めない。サイドチェイン/ダッキング数値はclassic枠外",
+      "test_method": "テールチューニングのみ／HPF+ノッチのみを基準と一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_1545",
+      "profile": "classic_trance"
+    },
+    "bass_osc_phase_retrigger_fixed": {
+      "description": "ローリング/サブベースのオシレーター位相リセット（Retrigger固定、原則は合意寄り）。既存のキック対ベース極性テストとは別軸で補完関係。シンセ学習レーンで一変数A/Bする前提",
+      "test_method": "位相フリーA vs リトリガー固定Bを一変数比較（シンセ学習）",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_1545",
+      "profile": "classic_trance",
+      "lane": "synth_parameter_learning"
+    },
+    "snare_roll_coarse_pitch_reverb_wet_ramp": {
+      "description": "スネアロールのCoarseピッチ上昇カーブ＋リバーブWet段階上昇（原則は合意寄り）。32分移行直前の16分3連接続は単独主張寄りのため含めない。snare roll音価倍化（お作法）・ドロップ前HPFスイープは既出のため二重適用しない",
+      "test_method": "ピッチ上昇のみ／Wet上昇のみを基準と一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_1545",
       "profile": "classic_trance"
     }
   }
