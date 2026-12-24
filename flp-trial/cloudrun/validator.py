@@ -82,3 +82,160 @@ def validate_flp(flp_path: pathlib.Path) -> dict:
 
     result["valid"] = len(result["errors"]) == 0
     return result
+
+
+def compute_structure_signature(proj: dict, flp_stats: dict | None = None) -> dict:
+    """Extract structural & role signature from a project JSON (and optional FLP stats)."""
+    patterns = proj.get("patterns", [])
+    pat_map = {p.get("id"): p for p in patterns}
+    arr_clips = proj.get("arrangement", {}).get("pattern_clips", [])
+
+    expanded_clips = sum(max(1, int(cl.get("repeat", 1))) for cl in arr_clips)
+    total_bars = 0
+    channel_active_bars: dict[str, int] = {}
+    for ch in proj.get("channels", []):
+        cid = str(ch.get("id", ""))
+        if cid:
+            channel_active_bars[cid] = 0
+
+    for cl in arr_clips:
+        pid = cl.get("pattern_id")
+        pat = pat_map.get(pid)
+        if not pat:
+            continue
+        pat_bars = int(pat.get("length_bars", 4))
+        rep = max(1, int(cl.get("repeat", 1)))
+        start_bar = int(cl.get("start_bar", 1))
+        end_bar = start_bar + pat_bars * rep - 1
+        if end_bar > total_bars:
+            total_bars = end_bar
+        for tr in pat.get("tracks", []):
+            cid = str(tr.get("channel_id", ""))
+            if cid and tr.get("notes"):
+                channel_active_bars[cid] = channel_active_bars.get(cid, 0) + pat_bars * rep
+
+    kick_n = snare_n = hat_n = perc_n = 0
+    for pat in patterns:
+        for tr in pat.get("tracks", []):
+            cid = str(tr.get("channel_id", ""))
+            if cid == "ch_kick_dsp":
+                kick_n += len(tr.get("notes", []))
+            elif cid == "ch_drums":
+                for n in tr.get("notes", []):
+                    p = str(n.get("pitch", ""))
+                    if p in ("C2", "B1"):
+                        kick_n += 1
+                    elif p in ("D2", "D#2", "E2"):
+                        snare_n += 1
+                    elif p in ("F#2", "G#2", "A#2"):
+                        hat_n += 1
+                    else:
+                        perc_n += 1
+
+    meta = proj.get("meta", {})
+    plan = meta.get("arrangement_plan", {})
+    section_lengths = [
+        {"name": s.get("name"), "bars": int(s.get("bars", 0))}
+        for s in plan.get("sections", [])
+        if isinstance(s, dict)
+    ]
+
+    return {
+        "patterns_count": int(flp_stats.get("patterns")) if (flp_stats and "patterns" in flp_stats) else len(patterns),
+        "json_patterns_count": len(patterns),
+        "clips_count": int(flp_stats.get("playlist_clips")) if (flp_stats and "playlist_clips" in flp_stats) else expanded_clips,
+        "json_clips_count": expanded_clips,
+        "total_bars": total_bars,
+        "section_lengths": section_lengths,
+        "channel_active_bars": channel_active_bars,
+        "drum_roles": {
+            "kick": kick_n,
+            "snare_clap": snare_n,
+            "hat": hat_n,
+            "other_perc": perc_n,
+        },
+        "arrangement_plan_id": plan.get("id", "unknown"),
+        "chord_progression_id": meta.get("chord_progression_id", "unknown"),
+        "rhythm_pattern_mode": meta.get("rhythm_pattern_mode", "unknown"),
+        "lead_motif_style": meta.get("lead_motif_style", "unknown"),
+    }
+
+
+def compare_structure_diversity(current_sig: dict, reference_sigs: list[dict]) -> dict:
+    """Compare current track's structural signature against previous track(s)/batch(es).
+
+    Returns numeric deltas and flags exact structural matches as a warning/failure signal.
+    """
+    if not reference_sigs:
+        return {
+            "has_reference": False,
+            "status": "BASELINE",
+            "identical_to_previous": False,
+            "identical_to_any": False,
+            "warnings": [],
+            "deltas": {},
+        }
+
+    prev = reference_sigs[-1]
+    pat_delta = int(current_sig.get("patterns_count", 0)) - int(prev.get("patterns_count", 0))
+    clip_delta = int(current_sig.get("clips_count", 0)) - int(prev.get("clips_count", 0))
+    bars_delta = int(current_sig.get("total_bars", 0)) - int(prev.get("total_bars", 0))
+
+    cur_ch = current_sig.get("channel_active_bars", {})
+    prev_ch = prev.get("channel_active_bars", {})
+    all_cids = sorted(set(cur_ch.keys()) | set(prev_ch.keys()))
+    ch_deltas = {
+        cid: int(cur_ch.get(cid, 0)) - int(prev_ch.get(cid, 0))
+        for cid in all_cids
+        if int(cur_ch.get(cid, 0)) != int(prev_ch.get(cid, 0))
+    }
+
+    cur_drm = current_sig.get("drum_roles", {})
+    prev_drm = prev.get("drum_roles", {})
+    drum_deltas = {
+        role: int(cur_drm.get(role, 0)) - int(prev_drm.get(role, 0))
+        for role in ("kick", "snare_clap", "hat", "other_perc")
+    }
+
+    sec_changed = current_sig.get("section_lengths") != prev.get("section_lengths")
+
+    def _is_identical(a: dict, b: dict) -> bool:
+        return (
+            a.get("patterns_count") == b.get("patterns_count")
+            and a.get("clips_count") == b.get("clips_count")
+            and a.get("total_bars") == b.get("total_bars")
+            and a.get("section_lengths") == b.get("section_lengths")
+            and a.get("channel_active_bars") == b.get("channel_active_bars")
+            and a.get("drum_roles") == b.get("drum_roles")
+        )
+
+    identical_prev = _is_identical(current_sig, prev)
+    identical_any = any(_is_identical(current_sig, ref) for ref in reference_sigs)
+
+    warnings: list[str] = []
+    if identical_prev:
+        warnings.append(
+            "構成完全一致警告: patterns数・clips数・セクション長・チャンネル別active小節数・役割別ドラム音数が前曲と完全一致しています。"
+        )
+    elif identical_any:
+        warnings.append(
+            "構成反復警告: 過去曲と完全一致する構成が検出されました。"
+        )
+
+    status = "WARN (IDENTICAL_STRUCTURE)" if (identical_prev or identical_any) else "PASS (DIVERSE)"
+    return {
+        "has_reference": True,
+        "status": status,
+        "identical_to_previous": identical_prev,
+        "identical_to_any": identical_any,
+        "warnings": warnings,
+        "reference_plan_id": prev.get("arrangement_plan_id", "unknown"),
+        "deltas": {
+            "patterns_delta": pat_delta,
+            "clips_delta": clip_delta,
+            "total_bars_delta": bars_delta,
+            "section_lengths_changed": sec_changed,
+            "channel_active_bars_delta": ch_deltas,
+            "drum_roles_delta": drum_deltas,
+        },
+    }

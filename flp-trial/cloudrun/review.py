@@ -55,8 +55,12 @@ def build_report_md(
     key_ok = bool(kc.get("pass", True))
     snare_ok = rm.get("break_single_snare_count", 0) == 0
     piano_ok = not bool(rm.get("piano_summary", {}).get("in_outro", False))
+    div_check = rm.get("diversity_check", {})
+    div_identical = bool(div_check.get("identical_to_previous") or div_check.get("identical_to_any"))
     if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
+    elif div_identical:
+        status = "WARN / FAIL (構成完全一致: 前曲と同一構成を検出)"
 
     key_str = f"key={kc.get('key', meta.get('key', '?'))} (in_scale={kc.get('in_scale_pct', 'n/a')}%, sub_root={kc.get('sub_has_root', 'n/a')}, {'PASS' if key_ok else 'FAIL'})"
 
@@ -148,6 +152,36 @@ def build_report_md(
             lines.append(
                 f"| `{cid}` ({info['name']}) | {info['role']} | `{info['preset']}` | {info['note_count']} | {info['notes_per_bar']} | {rng_str} | {dur_str} | {dist_str} | {info['max_poly']} |"
             )
+
+    arr_plan = rm.get("arrangement_plan") or meta.get("arrangement_plan") or {}
+    plan_id = arr_plan.get("id", "unknown")
+    plan_secs = arr_plan.get("sections", [])
+    sec_summary = " -> ".join(f"{s.get('name')}({s.get('bars')}b)" for s in plan_secs) if plan_secs else "n/a"
+    sig = rm.get("structure_signature", {})
+    ch_bars = sig.get("channel_active_bars", {})
+    ch_bars_str = ", ".join(f"{k}={v}b" for k, v in ch_bars.items()) if ch_bars else "n/a"
+
+    lines.extend([
+        "",
+        "## 構成分岐 & 多様性判定",
+        f"- **構成プラン**: `{plan_id}` (total={arr_plan.get('total_bars', 'n/a')} bars, drops={arr_plan.get('drop_count', 'n/a')}, reason={rm.get('arrangement_plan_reason', meta.get('arrangement_plan_reason', 'n/a'))})",
+        f"- **セクション順序・小節数**: {sec_summary}",
+        f"- **区間割り当て**: piano={arr_plan.get('piano_sections', 'n/a')}, pad={arr_plan.get('pad_sections', 'n/a')}, lead={arr_plan.get('lead_sections', 'n/a')}",
+        f"- **コード進行**: `{rm.get('chord_progression_id', meta.get('chord_progression_id', 'n/a'))}` ({rm.get('chord_progression_label', meta.get('chord_progression_label', 'n/a'))}) — {rm.get('chord_progression_reason', meta.get('chord_progression_reason', 'n/a'))}",
+        f"- **リズム型**: `{rm.get('rhythm_pattern_mode', meta.get('rhythm_pattern_mode', 'n/a'))}` ({rm.get('rhythm_pattern_label', meta.get('rhythm_pattern_label', 'n/a'))}) — {rm.get('rhythm_pattern_reason', meta.get('rhythm_pattern_reason', 'n/a'))}",
+        f"- **リードモチーフ型**: `{rm.get('lead_motif_style', meta.get('lead_motif_style', 'n/a'))}` — {rm.get('lead_motif_reason', meta.get('lead_motif_reason', 'n/a'))}",
+        f"- **チャンネル別 active 小節数**: {ch_bars_str}",
+        f"- **多様性判定ステータス**: **{div_check.get('status', 'BASELINE')}**",
+    ])
+    if div_check.get("has_reference"):
+        d = div_check.get("deltas", {})
+        lines.extend([
+            f"- **前曲/前回バッチとの差分**: patterns_delta={d.get('patterns_delta', 0):+d}, clips_delta={d.get('clips_delta', 0):+d}, total_bars_delta={d.get('total_bars_delta', 0):+d}, section_lengths_changed={d.get('section_lengths_changed', False)}",
+            f"- **チャンネル別 active 小節差分**: {d.get('channel_active_bars_delta') or '{}'}",
+            f"- **ドラム役割別音数差分**: {d.get('drum_roles_delta') or '{}'}",
+        ])
+        for dw in div_check.get("warnings", []):
+            lines.append(f"- **多様性警告**: {dw}")
 
     lines.extend([
         "",

@@ -37,7 +37,11 @@ sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 from build_midi import pitch_to_midi  # noqa: E402
 from manifest_loader import load_manifest_with_trace as _load_dynamic_manifest_with_trace  # noqa: E402
 from review import build_report_md  # noqa: E402
-from validator import validate_flp  # noqa: E402
+from validator import (  # noqa: E402
+    compare_structure_diversity,
+    compute_structure_signature,
+    validate_flp,
+)
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -134,7 +138,19 @@ class DriveStateStore:
         entries = doc.get("recent_md5s", [])[-limit:]
         return [e["md5"] for e in entries if isinstance(e, dict) and e.get("md5")]
 
-    def save(self, md5_hex: str, batch_id: str, take_idx: int, limit: int = RECENT_MD5_LIMIT) -> None:
+    def load_structures(self, limit: int = 10) -> list[dict[str, Any]]:
+        doc = self._load_raw()
+        entries = doc.get("recent_structures", [])[-limit:]
+        return [e for e in entries if isinstance(e, dict)]
+
+    def save(
+        self,
+        md5_hex: str,
+        batch_id: str,
+        take_idx: int,
+        limit: int = RECENT_MD5_LIMIT,
+        structure_sig: dict[str, Any] | None = None,
+    ) -> None:
         folder_id = self._ensure_state_folder()
         file_id = self._find_state_file(folder_id)
         doc = self._load_raw()
@@ -147,6 +163,10 @@ class DriveStateStore:
         })
         doc["limit"] = limit
         doc["recent_md5s"] = entries[-limit:]
+        if structure_sig is not None:
+            structs = doc.get("recent_structures", [])
+            structs.append(structure_sig)
+            doc["recent_structures"] = structs[-10:]
 
         payload = json.dumps(doc, ensure_ascii=False, indent=2).encode("utf-8")
         media = MediaIoBaseUpload(io.BytesIO(payload), mimetype="application/json", resumable=False)
@@ -254,6 +274,165 @@ LEAD_ROLE_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Structural Arrangement Plans (selected BEFORE note generation)
+ARRANGEMENT_PLANS: dict[str, dict[str, Any]] = {
+    "classic_extended_128": {
+        "id": "classic_extended_128",
+        "name": "Classic Extended 128 (Single Double-Drop)",
+        "total_bars": 128,
+        "drop_count": 2,
+        "outro_start_bar": 97,
+        "sections": [
+            {"name": "intro", "kind": "intro", "start_bar": 1, "bars": 16},
+            {"name": "groove", "kind": "groove", "start_bar": 17, "bars": 16},
+            {"name": "breakdown", "kind": "breakdown", "start_bar": 33, "bars": 16},
+            {"name": "buildup", "kind": "buildup", "start_bar": 49, "bars": 16},
+            {"name": "drop1", "kind": "drop1", "start_bar": 65, "bars": 16},
+            {"name": "drop2", "kind": "drop2", "start_bar": 81, "bars": 16},
+            {"name": "outro_groove", "kind": "outro_groove", "start_bar": 97, "bars": 16},
+            {"name": "outro", "kind": "outro", "start_bar": 113, "bars": 16},
+        ],
+        "piano_sections": ["breakdown", "buildup"],
+        "pad_sections": ["groove", "breakdown", "buildup", "drop1", "drop2"],
+        "lead_sections": ["buildup", "drop1", "drop2"],
+    },
+    "double_drop_144": {
+        "id": "double_drop_144",
+        "name": "Double Drop 144 (Mid-Breakdown Split)",
+        "total_bars": 144,
+        "drop_count": 2,
+        "outro_start_bar": 113,
+        "sections": [
+            {"name": "intro", "kind": "intro", "start_bar": 1, "bars": 16},
+            {"name": "groove", "kind": "groove", "start_bar": 17, "bars": 16},
+            {"name": "breakdown", "kind": "breakdown", "start_bar": 33, "bars": 16},
+            {"name": "buildup1", "kind": "buildup", "start_bar": 49, "bars": 8},
+            {"name": "drop1", "kind": "drop1", "start_bar": 57, "bars": 16},
+            {"name": "mid_breakdown", "kind": "breakdown", "start_bar": 73, "bars": 16},
+            {"name": "buildup2", "kind": "buildup", "start_bar": 89, "bars": 8},
+            {"name": "drop2", "kind": "drop2", "start_bar": 97, "bars": 16},
+            {"name": "outro_groove", "kind": "outro_groove", "start_bar": 113, "bars": 16},
+            {"name": "outro", "kind": "outro", "start_bar": 129, "bars": 16},
+        ],
+        "piano_sections": ["breakdown", "mid_breakdown"],
+        "pad_sections": ["groove", "breakdown", "buildup1", "drop1", "mid_breakdown", "buildup2", "drop2"],
+        "lead_sections": ["buildup1", "drop1", "buildup2", "drop2"],
+    },
+    "radio_punch_112": {
+        "id": "radio_punch_112",
+        "name": "Radio Punch 112 (Compact Intro/Build)",
+        "total_bars": 112,
+        "drop_count": 2,
+        "outro_start_bar": 81,
+        "sections": [
+            {"name": "intro", "kind": "intro", "start_bar": 1, "bars": 8},
+            {"name": "groove", "kind": "groove", "start_bar": 9, "bars": 16},
+            {"name": "breakdown", "kind": "breakdown", "start_bar": 25, "bars": 16},
+            {"name": "buildup", "kind": "buildup", "start_bar": 41, "bars": 8},
+            {"name": "drop1", "kind": "drop1", "start_bar": 49, "bars": 16},
+            {"name": "drop2", "kind": "drop2", "start_bar": 65, "bars": 16},
+            {"name": "outro_groove", "kind": "outro_groove", "start_bar": 81, "bars": 16},
+            {"name": "outro", "kind": "outro", "start_bar": 97, "bars": 16},
+        ],
+        "piano_sections": ["breakdown", "buildup"],
+        "pad_sections": ["groove", "breakdown", "buildup", "drop1", "drop2"],
+        "lead_sections": ["buildup", "drop1", "drop2"],
+    },
+    "progressive_anthem_120": {
+        "id": "progressive_anthem_120",
+        "name": "Progressive Anthem 120 (Extended 24-Bar Break)",
+        "total_bars": 120,
+        "drop_count": 2,
+        "outro_start_bar": 89,
+        "sections": [
+            {"name": "intro", "kind": "intro", "start_bar": 1, "bars": 16},
+            {"name": "groove", "kind": "groove", "start_bar": 17, "bars": 8},
+            {"name": "breakdown", "kind": "breakdown", "start_bar": 25, "bars": 24},
+            {"name": "buildup", "kind": "buildup", "start_bar": 49, "bars": 8},
+            {"name": "drop1", "kind": "drop1", "start_bar": 57, "bars": 16},
+            {"name": "drop2", "kind": "drop2", "start_bar": 73, "bars": 16},
+            {"name": "outro_groove", "kind": "outro_groove", "start_bar": 89, "bars": 16},
+            {"name": "outro", "kind": "outro", "start_bar": 105, "bars": 16},
+        ],
+        "piano_sections": ["groove", "breakdown", "buildup"],
+        "pad_sections": ["groove", "breakdown", "buildup", "drop1", "drop2"],
+        "lead_sections": ["buildup", "drop1", "drop2"],
+    },
+}
+
+CHORD_PROGRESSIONS: dict[str, dict[str, Any]] = {
+    "classic_vi_iv_i_v": {
+        "id": "classic_vi_iv_i_v",
+        "label": "i - VI - III - VII | i - VI - iv - V",
+        "degrees": [0, 5, 2, 6, 0, 5, 3, 4],
+    },
+    "euphoric_i_vii_vi_vii": {
+        "id": "euphoric_i_vii_vi_vii",
+        "label": "i - VII - VI - VII | i - III - VI - V",
+        "degrees": [0, 6, 5, 6, 0, 2, 5, 4],
+    },
+    "emotional_vi_iii_vii_iv": {
+        "id": "emotional_vi_iii_vii_iv",
+        "label": "VI - VII - i - III | VI - iv - i - V",
+        "degrees": [5, 6, 0, 2, 5, 3, 0, 4],
+    },
+    "driving_i_iv_vi_v": {
+        "id": "driving_i_iv_vi_v",
+        "label": "i - iv - VI - V | i - III - VII - V",
+        "degrees": [0, 3, 5, 4, 0, 2, 6, 4],
+    },
+}
+
+RHYTHM_PATTERNS: dict[str, dict[str, Any]] = {
+    "classic_16th_drive": {
+        "id": "classic_16th_drive",
+        "label": "Classic 16th Hat Drive + Offbeat Open Hat",
+    },
+    "offbeat_open_ride": {
+        "id": "offbeat_open_ride",
+        "label": "Offbeat Open Hat + 8th Ride/Clap Layer",
+    },
+    "syncopated_tribal_perc": {
+        "id": "syncopated_tribal_perc",
+        "label": "Syncopated 16th Perc + 8th Hat Groove",
+    },
+    "sparse_anthem_groove": {
+        "id": "sparse_anthem_groove",
+        "label": "Sparse 8th Intro/Groove + Climax 16th Drop2",
+    },
+}
+
+LEAD_MOTIF_STYLES: dict[str, dict[str, Any]] = {
+    "arch_phrase_gap": {
+        "id": "arch_phrase_gap",
+        "contour": "arch",
+        "apex": "bar8_and_bar16",
+        "rest_rule": "bar4_beat3_4_breath",
+        "rhythm": "trance_gate_332",
+    },
+    "ascending_climb": {
+        "id": "ascending_climb",
+        "contour": "ascending",
+        "apex": "bar15_climax",
+        "rest_rule": "bar2_beat4_breath",
+        "rhythm": "dotted_8th_drive",
+    },
+    "call_response_space": {
+        "id": "call_response_space",
+        "contour": "call_response",
+        "apex": "bar6_and_bar14",
+        "rest_rule": "2bar_call_2bar_answer",
+        "rhythm": "lyrical_quarter_8th",
+    },
+    "syncopated_stab_hook": {
+        "id": "syncopated_stab_hook",
+        "contour": "arch",
+        "apex": "bar3_early_hook",
+        "rest_rule": "beat4_stab_gap",
+        "rhythm": "syncopated_stabs",
+    },
+}
+
 
 def choose_main_lead_timbre(spec: dict[str, Any], target_key: str, contour: str) -> tuple[str, str, str, str]:
     """Select Main Lead timbre (Grand Piano vs Fat Saw Synth) and return (timbre_id, preset, channel_name, reason)."""
@@ -304,18 +483,243 @@ def _enforce_monophonic_channel(notes: list[dict[str, Any]], max_dur: float, pat
     return deduped
 
 
-def _build_piano_patterns(scale_pcs: set[int], root_pc: int, piano_mode: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Build expressive, grid-aligned Breakdown (16bar) and Build (16bar) piano patterns without off-timing."""
-    # Diatonic triad/add9 degrees in minor/major scale
+def _scale_degrees(scale_pcs: set[int], root_pc: int) -> list[int]:
     sorted_pcs = sorted(scale_pcs)
     root_idx = sorted_pcs.index(root_pc) if root_pc in sorted_pcs else 0
-    deg = [sorted_pcs[(root_idx + i) % len(sorted_pcs)] for i in range(7)]
+    return [sorted_pcs[(root_idx + i) % len(sorted_pcs)] for i in range(7)]
 
-    def _pc_to_midi(pc: int, octave: int) -> int:
-        return (octave + 1) * 12 + pc
 
-    # Progression: i (0) -> VI (5) -> III (2) -> VII (6) -> i (0) -> VI (5) -> iv (3) -> V (4)
-    prog_degrees = [0, 5, 2, 6, 0, 5, 3, 4]
+def _pc_to_midi(pc: int, octave: int) -> int:
+    return (octave + 1) * 12 + pc
+
+
+def select_arrangement_plan(
+    spec: dict[str, Any],
+    seed: int,
+    take_idx: int | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Select an arrangement plan before note generation."""
+    explicit_id = str(spec.get("arrangement_plan_id", "")).strip()
+    if explicit_id and explicit_id in ARRANGEMENT_PLANS:
+        plan = copy.deepcopy(ARRANGEMENT_PLANS[explicit_id])
+        return plan, f"explicit spec arrangement_plan_id={explicit_id}"
+
+    # Preserve classic 128-bar layout when called directly without take_idx (e.g. legacy unit tests)
+    if spec.get("legacy_fixed_arrangement") or take_idx is None:
+        plan = copy.deepcopy(ARRANGEMENT_PLANS["classic_extended_128"])
+        return plan, "default classic_extended_128 (take_idx=None)"
+
+    plan_keys = list(ARRANGEMENT_PLANS.keys())
+    # Rotate by take_idx and seed so 3 tracks in a batch always explore distinct structures
+    idx = (max(0, take_idx - 1) + (seed % len(plan_keys))) % len(plan_keys)
+    chosen_id = plan_keys[idx]
+    plan = copy.deepcopy(ARRANGEMENT_PLANS[chosen_id])
+    return plan, f"selected via take_idx={take_idx}, seed={seed} -> {chosen_id}"
+
+
+def select_chord_progression(
+    spec: dict[str, Any],
+    seed: int,
+    take_idx: int = 1,
+    target_key: str = "Am",
+) -> tuple[dict[str, Any], str]:
+    """Select a diatonic chord progression within Manifest rules."""
+    explicit_id = str(spec.get("chord_progression_id", "")).strip()
+    if explicit_id and explicit_id in CHORD_PROGRESSIONS:
+        prog = copy.deepcopy(CHORD_PROGRESSIONS[explicit_id])
+        return prog, f"explicit spec chord_progression_id={explicit_id} (key={target_key})"
+
+    prog_keys = list(CHORD_PROGRESSIONS.keys())
+    idx = (max(0, take_idx - 1) + ((seed >> 3) % len(prog_keys))) % len(prog_keys)
+    chosen_id = prog_keys[idx]
+    prog = copy.deepcopy(CHORD_PROGRESSIONS[chosen_id])
+    return prog, f"selected for key={target_key}, take_idx={take_idx} -> {prog['label']}"
+
+
+def select_rhythm_pattern(
+    spec: dict[str, Any],
+    seed: int,
+    take_idx: int = 1,
+) -> tuple[dict[str, Any], str]:
+    """Select drum rhythm pattern style (hat/snare/perc variation while keeping 4-on-floor kick)."""
+    explicit_id = str(spec.get("rhythm_pattern_mode", "")).strip()
+    if explicit_id and explicit_id in RHYTHM_PATTERNS:
+        rp = copy.deepcopy(RHYTHM_PATTERNS[explicit_id])
+        return rp, f"explicit spec rhythm_pattern_mode={explicit_id}"
+
+    rp_keys = list(RHYTHM_PATTERNS.keys())
+    idx = (max(0, take_idx - 1) + ((seed >> 5) % len(rp_keys))) % len(rp_keys)
+    chosen_id = rp_keys[idx]
+    rp = copy.deepcopy(RHYTHM_PATTERNS[chosen_id])
+    return rp, f"selected via take_idx={take_idx} -> {chosen_id}"
+
+
+def select_lead_motif_style(
+    spec: dict[str, Any],
+    seed: int,
+    take_idx: int = 1,
+) -> tuple[dict[str, Any], str]:
+    """Select lead motif style (apex, breathing space, and rhythm pattern)."""
+    explicit_id = str(spec.get("lead_motif_style", "")).strip()
+    if explicit_id and explicit_id in LEAD_MOTIF_STYLES:
+        ms = copy.deepcopy(LEAD_MOTIF_STYLES[explicit_id])
+        return ms, f"explicit spec lead_motif_style={explicit_id}"
+
+    contour = str(spec.get("lead_topline_contour", "")).strip()
+    matching = [k for k, v in LEAD_MOTIF_STYLES.items() if v["contour"] == contour] if contour else []
+    pool = matching or list(LEAD_MOTIF_STYLES.keys())
+    idx = (max(0, take_idx - 1) + ((seed >> 7) % len(pool))) % len(pool)
+    chosen_id = pool[idx]
+    ms = copy.deepcopy(LEAD_MOTIF_STYLES[chosen_id])
+    return ms, f"selected via contour={contour or 'auto'}, take_idx={take_idx} -> {chosen_id}"
+
+
+def _build_pad_patterns(
+    scale_pcs: set[int],
+    root_pc: int,
+    prog_degrees: list[int],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build diatonic Warm Pad patterns (16-bar main + 8-bar turnaround) aligned to prog_degrees."""
+    deg = _scale_degrees(scale_pcs, root_pc)
+
+    def _chord_notes(d_idx: int, start_beat: float, vel: int) -> list[dict[str, Any]]:
+        c_root = _pc_to_midi(deg[d_idx], 4)
+        c_third = _pc_to_midi(deg[(d_idx + 2) % 7], 4)
+        if c_third < c_root:
+            c_third += 12
+        c_fifth = _pc_to_midi(deg[(d_idx + 4) % 7], 4)
+        if c_fifth < c_third:
+            c_fifth += 12
+        c_sev = _pc_to_midi(deg[(d_idx + 6) % 7], 4)
+        if c_sev < c_fifth:
+            c_sev += 12
+        return [
+            {"pitch": midi_to_pitch(m), "start_beat": round(start_beat, 3), "duration_beat": 7.8, "velocity": vel}
+            for m in (c_root, c_third, c_fifth, c_sev)
+        ]
+
+    pad_main_notes: list[dict[str, Any]] = []
+    for slot_idx, d_idx in enumerate(prog_degrees[:8]):
+        pad_main_notes.extend(_chord_notes(d_idx, slot_idx * 8.0, 54))
+
+    pad_turn_notes: list[dict[str, Any]] = []
+    for slot_idx, d_idx in enumerate(prog_degrees[4:8]):
+        pad_turn_notes.extend(_chord_notes(d_idx, slot_idx * 8.0, 60))
+
+    return (
+        {
+            "id": "pat_pad_am",
+            "name": "Warm Pad 16bar",
+            "length_bars": 16,
+            "tracks": [{"channel_id": "ch_pad", "notes": pad_main_notes}],
+        },
+        {
+            "id": "pat_pad_turn",
+            "name": "Warm Pad Turnaround 8bar",
+            "length_bars": 8,
+            "tracks": [{"channel_id": "ch_pad", "notes": pad_turn_notes}],
+        },
+    )
+
+
+def _apply_rhythm_style(proj: dict[str, Any], rhythm_mode: str, rng: random.Random) -> None:
+    """Apply selected rhythm pattern style to ch_drums while preserving 4-on-floor kick and clean breaks."""
+    for pat in proj.get("patterns", []):
+        pid = str(pat.get("id", ""))
+        if not pid.startswith("pat_drm_") or pid.startswith("pat_drm_bld"):
+            continue
+        length_bars = int(pat.get("length_bars", 16))
+        for tr in pat.get("tracks", []):
+            if str(tr.get("channel_id", "")) != "ch_drums":
+                continue
+            notes = tr.get("notes", [])
+            # Preserve kick (C2/B1) and core beat-2/4 snare/clap (D2/D#2), rebuild hats & perc by style
+            core_notes = [
+                n for n in notes
+                if str(n.get("pitch", "")) in ("C2", "B1", "D2", "D#2", "E2")
+            ]
+            if rhythm_mode == "classic_16th_drive":
+                # Keep original hats/perc with slight velocity humanization
+                tr["notes"] = notes
+                continue
+
+            styled_notes = list(core_notes)
+            for bar in range(length_bars):
+                b0 = bar * 4.0
+                if rhythm_mode == "offbeat_open_ride":
+                    # Emphasize offbeat open hats (A#2) + 8th ride (C#3 in drops) + beat-4 layered clap
+                    for beat in range(4):
+                        styled_notes.append({"pitch": "F#2", "start_beat": b0 + beat, "duration_beat": 0.2, "velocity": 76 + rng.randint(-4, 4)})
+                        styled_notes.append({"pitch": "A#2", "start_beat": b0 + beat + 0.5, "duration_beat": 0.35, "velocity": 88 + rng.randint(-4, 4)})
+                        if "drp" in pid:
+                            styled_notes.append({"pitch": "C#3", "start_beat": b0 + beat + 0.5, "duration_beat": 0.25, "velocity": 68})
+                    if bar % 2 == 1 and "drp" in pid:
+                        styled_notes.append({"pitch": "D2", "start_beat": b0 + 3.0, "duration_beat": 0.25, "velocity": 94})
+                elif rhythm_mode == "syncopated_tribal_perc":
+                    # 8th closed hats + offbeat open hats + syncopated 16th perc (F2/G2)
+                    for beat in range(4):
+                        styled_notes.append({"pitch": "F#2", "start_beat": b0 + beat, "duration_beat": 0.2, "velocity": 74})
+                        styled_notes.append({"pitch": "A#2", "start_beat": b0 + beat + 0.5, "duration_beat": 0.3, "velocity": 84})
+                        if pid in ("pat_drm_grv", "pat_drm_drp1", "pat_drm_drp2"):
+                            perc_p = "F2" if (beat % 2 == 0) else "G2"
+                            styled_notes.append({"pitch": perc_p, "start_beat": b0 + beat + 0.75, "duration_beat": 0.2, "velocity": 72 + rng.randint(-5, 5)})
+                            if "drp2" in pid and beat in (1, 3):
+                                styled_notes.append({"pitch": "A2", "start_beat": b0 + beat + 0.25, "duration_beat": 0.2, "velocity": 66})
+                    if bar in (7, 15) and "drp" in pid:
+                        styled_notes.append({"pitch": "D2", "start_beat": b0 + 3.5, "duration_beat": 0.2, "velocity": 90})
+                elif rhythm_mode == "sparse_anthem_groove":
+                    # Cleaner 8th hats in intro/groove, 16th closed hats only in Drop 2, ride accent every 4 bars
+                    step = 0.25 if "drp2" in pid else 0.5
+                    t = 0.0
+                    while t < 3.9:
+                        p = "A#2" if (abs((t % 1.0) - 0.5) < 0.01 and pid != "pat_drm_intro") else "F#2"
+                        vel = 86 if p == "A#2" else 70
+                        styled_notes.append({"pitch": p, "start_beat": round(b0 + t, 3), "duration_beat": 0.2, "velocity": vel})
+                        t += step
+                    if bar % 4 == 0 and "drp" in pid:
+                        styled_notes.append({"pitch": "C#3", "start_beat": b0, "duration_beat": 0.5, "velocity": 82})
+
+            tr["notes"] = sorted(styled_notes, key=lambda n: (float(n.get("start_beat", 0.0)), str(n.get("pitch", ""))))
+
+
+def _slice_pattern(
+    pat: dict[str, Any],
+    new_id: str,
+    new_name: str,
+    target_bars: int,
+    offset_bars: int = 0,
+) -> dict[str, Any]:
+    """Slice a pattern to target_bars starting at offset_bars."""
+    sliced = copy.deepcopy(pat)
+    sliced["id"] = new_id
+    sliced["name"] = new_name
+    sliced["length_bars"] = target_bars
+    start_b = offset_bars * 4.0
+    end_b = (offset_bars + target_bars) * 4.0
+    for tr in sliced.get("tracks", []):
+        kept = []
+        for n in tr.get("notes", []):
+            sb = float(n.get("start_beat", 0.0))
+            if start_b <= sb < end_b:
+                nn = copy.deepcopy(n)
+                nn["start_beat"] = round(sb - start_b, 3)
+                if nn["start_beat"] + float(nn.get("duration_beat", 0.25)) > target_bars * 4.0:
+                    nn["duration_beat"] = round(max(0.125, target_bars * 4.0 - nn["start_beat"] - 0.02), 3)
+                kept.append(nn)
+        tr["notes"] = kept
+    return sliced
+
+
+def _build_piano_patterns(
+    scale_pcs: set[int],
+    root_pc: int,
+    piano_mode: str,
+    prog_degrees: list[int] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build expressive, grid-aligned Breakdown (16bar) and Build (16bar) piano patterns without off-timing."""
+    deg = _scale_degrees(scale_pcs, root_pc)
+    if not prog_degrees or len(prog_degrees) < 8:
+        prog_degrees = [0, 5, 2, 6, 0, 5, 3, 4]
     brk_notes: list[dict[str, Any]] = []
     for bar_pair_idx, d_idx in enumerate(prog_degrees):
         bar_start = bar_pair_idx * 2
@@ -459,12 +863,150 @@ def detect_and_fix_break_single_snares(proj: dict[str, Any], fix: bool = True) -
     return {"count": len(detections), "details": detections}
 
 
+def _build_arrangement_from_plan(
+    proj: dict[str, Any],
+    plan: dict[str, Any],
+    scale_pcs: set[int],
+    root_pc: int,
+    prog_degrees: list[int],
+    piano_mode: str,
+) -> None:
+    """Rebuild patterns and arrangement.pattern_clips according to the selected arrangement_plan."""
+    pat_map: dict[str, dict[str, Any]] = {p["id"]: p for p in proj.get("patterns", []) if p.get("id")}
+    pat_piano_brk, pat_piano_bld = _build_piano_patterns(scale_pcs, root_pc, piano_mode, prog_degrees=prog_degrees)
+    pat_pad_main, pat_pad_turn = _build_pad_patterns(scale_pcs, root_pc, prog_degrees)
+    pat_map["pat_piano_brk"] = pat_piano_brk
+    pat_map["pat_piano_bld"] = pat_piano_bld
+    pat_map["pat_pad_am"] = pat_pad_main
+    pat_map["pat_pad_turn"] = pat_pad_turn
+
+    def _get_sized_pattern(base_id: str, target_bars: int, offset_bars: int = 0) -> str:
+        base_pat = pat_map[base_id]
+        base_bars = int(base_pat.get("length_bars", 16))
+        if base_bars == target_bars and offset_bars == 0:
+            return base_id
+        if target_bars < base_bars:
+            new_id = f"{base_id}_{target_bars}" if offset_bars == 0 else f"{base_id}_{target_bars}_o{offset_bars}"
+            if new_id not in pat_map:
+                pat_map[new_id] = _slice_pattern(base_pat, new_id, f"{base_pat.get('name', base_id)} ({target_bars}bar)", target_bars, offset_bars=offset_bars)
+            return new_id
+        return base_id
+
+    piano_secs = set(plan.get("piano_sections", []))
+    pad_secs = set(plan.get("pad_sections", []))
+    lead_secs = set(plan.get("lead_sections", []))
+    new_clips: list[dict[str, Any]] = []
+
+    def _add_clip(pid: str, track: int, start_bar: int, repeat: int = 1) -> None:
+        if pid in pat_map:
+            new_clips.append({
+                "pattern_id": pid,
+                "playlist_track": track,
+                "start_bar": start_bar,
+                "repeat": repeat,
+            })
+
+    for sec in plan.get("sections", []):
+        sname = sec["name"]
+        skind = sec["kind"]
+        sbar = int(sec["start_bar"])
+        sbars = int(sec["bars"])
+
+        # 1. Drums (track 1), Sub Bass (track 2), Mid Bass (track 3), Arp (track 6)
+        if skind == "intro":
+            _add_clip(_get_sized_pattern("pat_drm_intro", sbars), 1, sbar)
+            _add_clip(_get_sized_pattern("pat_sub_static", sbars), 2, sbar)
+        elif skind == "groove":
+            _add_clip(_get_sized_pattern("pat_drm_grv", sbars), 1, sbar)
+            _add_clip(_get_sized_pattern("pat_sub_am", sbars), 2, sbar)
+            _add_clip(_get_sized_pattern("pat_mid_am", sbars), 3, sbar)
+            _add_clip(_get_sized_pattern("pat_arp_fade", sbars), 6, sbar)
+        elif skind == "breakdown":
+            if sbars <= 16:
+                pass  # Breakdown has no drums/bass
+            else:
+                # 24-bar breakdown: pad/piano span 16 + 8
+                pass
+        elif skind == "buildup":
+            offset = 8 if sbars == 8 else 0
+            _add_clip(_get_sized_pattern("pat_drm_bld", sbars, offset_bars=offset), 1, sbar)
+        elif skind == "drop1":
+            _add_clip(_get_sized_pattern("pat_drm_drp1", sbars), 1, sbar)
+            _add_clip(_get_sized_pattern("pat_sub_am", sbars), 2, sbar)
+            _add_clip(_get_sized_pattern("pat_mid_am", sbars), 3, sbar)
+            _add_clip(_get_sized_pattern("pat_arp_drop", sbars), 6, sbar)
+        elif skind == "drop2":
+            _add_clip(_get_sized_pattern("pat_drm_drp2", sbars), 1, sbar)
+            _add_clip(_get_sized_pattern("pat_sub_am", sbars), 2, sbar)
+            _add_clip(_get_sized_pattern("pat_mid_am", sbars), 3, sbar)
+            _add_clip(_get_sized_pattern("pat_arp_drop", sbars), 6, sbar)
+        elif skind == "outro_groove":
+            _add_clip(_get_sized_pattern("pat_drm_grv", sbars), 1, sbar)
+            _add_clip(_get_sized_pattern("pat_sub_static", sbars), 2, sbar)
+            _add_clip(_get_sized_pattern("pat_mid_am", sbars), 3, sbar)
+            _add_clip(_get_sized_pattern("pat_arp_fade", sbars), 6, sbar)
+        elif skind == "outro":
+            _add_clip(_get_sized_pattern("pat_drm_intro", sbars), 1, sbar)
+            _add_clip(_get_sized_pattern("pat_sub_static", sbars), 2, sbar)
+
+        # 2. Pad (track 4)
+        if sname in pad_secs:
+            if sbars == 24:
+                _add_clip("pat_pad_am", 4, sbar)
+                _add_clip("pat_pad_turn", 4, sbar + 16)
+            elif sbars == 16:
+                _add_clip("pat_pad_am", 4, sbar)
+            else:
+                _add_clip(_get_sized_pattern("pat_pad_am", sbars), 4, sbar)
+
+        # 3. Piano (track 5) - strictly follows arrangement plan, never in outro
+        if sname in piano_secs and skind not in ("outro_groove", "outro"):
+            if skind == "breakdown":
+                if sname == "mid_breakdown":
+                    pat_brk2 = copy.deepcopy(pat_piano_brk)
+                    pat_brk2["id"] = "pat_piano_brk2"
+                    pat_brk2["name"] = "Mid Breakdown Piano 16bar"
+                    pat_map["pat_piano_brk2"] = pat_brk2
+                    _add_clip("pat_piano_brk2", 5, sbar)
+                elif sbars == 24:
+                    _add_clip("pat_piano_brk", 5, sbar)
+                    _add_clip(_get_sized_pattern("pat_piano_bld", 8, offset_bars=0), 5, sbar + 16)
+                else:
+                    _add_clip(_get_sized_pattern("pat_piano_brk", sbars), 5, sbar)
+            elif skind == "buildup":
+                offset = 8 if sbars == 8 else 0
+                _add_clip(_get_sized_pattern("pat_piano_bld", sbars, offset_bars=offset), 5, sbar)
+            elif skind == "groove":
+                _add_clip(_get_sized_pattern("pat_piano_brk", sbars, offset_bars=0), 5, sbar)
+
+        # 4. Lead (track 7)
+        if sname in lead_secs:
+            if skind == "buildup":
+                offset = 8 if sbars == 8 else 0
+                _add_clip(_get_sized_pattern("pat_lead_swl", sbars, offset_bars=offset), 7, sbar)
+            elif skind == "drop1":
+                _add_clip(_get_sized_pattern("pat_lead_drp1", sbars), 7, sbar)
+            elif skind == "drop2":
+                _add_clip(_get_sized_pattern("pat_lead_drp2", sbars), 7, sbar)
+
+    used_ids = {cl["pattern_id"] for cl in new_clips}
+    proj["patterns"] = [pat_map[pid] for pid in used_ids if pid in pat_map]
+    # Keep deterministic pattern order: base order first, then any newly created patterns
+    orig_order = [p["id"] for p in proj.get("patterns", [])]
+    proj["patterns"] = sorted(
+        [pat_map[pid] for pid in used_ids if pid in pat_map],
+        key=lambda p: (0, orig_order.index(p["id"])) if p["id"] in orig_order else (1, p["id"]),
+    )
+    proj.setdefault("arrangement", {})["pattern_clips"] = new_clips
+
+
 def apply_variation_and_manifest(
     base_project: dict[str, Any],
     spec: dict[str, Any],
     seed: int,
+    take_idx: int | None = None,
 ) -> dict[str, Any]:
-    """Apply musical variation spec, lead role separation, piano placement, kick fix, and Manifest standards."""
+    """Apply arrangement plan, chord progression, rhythm/motif branching, lead role separation, and Manifest standards."""
     rng = random.Random(seed)
     proj = copy.deepcopy(base_project)
     proj.setdefault("meta", {})["title"] = spec.get("title", proj.get("meta", {}).get("title", "Aurora Ascent"))
@@ -480,14 +1022,35 @@ def apply_variation_and_manifest(
     root_pc = NOTE_NAMES.index(root_name) if root_name in NOTE_NAMES else 9
     intervals = {0, 2, 3, 5, 7, 8, 10} if target_key.endswith("m") else {0, 2, 4, 5, 7, 9, 11}
     scale_pcs = {(root_pc + iv) % 12 for iv in intervals}
+    deg = _scale_degrees(scale_pcs, root_pc)
 
-    contour = str(spec.get("lead_topline_contour", "arch"))
+    eff_take = 1 if take_idx is None else take_idx
+    # 1. Select Arrangement Plan, Chord Progression, Rhythm Style, Lead Motif Style BEFORE note generation
+    plan, plan_reason = select_arrangement_plan(spec, seed=seed, take_idx=take_idx)
+    prog, prog_reason = select_chord_progression(spec, seed=seed, take_idx=eff_take, target_key=target_key)
+    rhythm_style, rhythm_reason = select_rhythm_pattern(spec, seed=seed, take_idx=eff_take)
+    motif_style, motif_reason = select_lead_motif_style(spec, seed=seed, take_idx=eff_take)
+
+    prog_degrees = prog["degrees"]
+    rhythm_mode = rhythm_style["id"]
+    contour = str(spec.get("lead_topline_contour", motif_style["contour"]))
     lead_dur_scale = min(1.0, float(spec.get("lead_duration_scale", 0.9)))
     arp_mode = str(spec.get("arp_pattern_mode", "octave_jump"))
     piano_mode = str(spec.get("piano_motif_mode", "spread"))
     arp_cutoff_base = max(140, min(175, int(spec.get("arp_cutoff_base", 158))))
     mid_vel_target = max(94, min(112, int(spec.get("mid_bass_vel_target", 103))))
     sub_vel_target = max(112, min(118, int(spec.get("sub_bass_vel_target", 114))))
+
+    proj["meta"]["arrangement_plan"] = plan
+    proj["meta"]["arrangement_plan_reason"] = plan_reason
+    proj["meta"]["chord_progression_id"] = prog["id"]
+    proj["meta"]["chord_progression_label"] = prog["label"]
+    proj["meta"]["chord_progression_reason"] = prog_reason
+    proj["meta"]["rhythm_pattern_mode"] = rhythm_mode
+    proj["meta"]["rhythm_pattern_label"] = rhythm_style["label"]
+    proj["meta"]["rhythm_pattern_reason"] = rhythm_reason
+    proj["meta"]["lead_motif_style"] = motif_style["id"]
+    proj["meta"]["lead_motif_reason"] = motif_reason
 
     timbre_id, main_preset, main_ch_name, timbre_reason = choose_main_lead_timbre(spec, target_key, contour)
     proj["meta"]["main_lead_timbre"] = timbre_id
@@ -532,44 +1095,8 @@ def apply_variation_and_manifest(
     }
     proj["channels"] = [ch for ch in proj.get("channels", []) if ch.get("id") in instantiated_ids]
 
-    # Replace Breakdown Piano with expressive 16-bar pattern + add Build Piano pattern
-    pat_piano_brk, pat_piano_bld = _build_piano_patterns(scale_pcs, root_pc, piano_mode)
-    new_patterns: list[dict[str, Any]] = []
-    for pat in proj.get("patterns", []):
-        if pat.get("id") == "pat_piano_brk":
-            new_patterns.append(pat_piano_brk)
-        else:
-            new_patterns.append(pat)
-    if not any(p.get("id") == "pat_piano_bld" for p in new_patterns):
-        new_patterns.append(pat_piano_bld)
-    proj["patterns"] = new_patterns
-
-    # Update arrangement clips for piano (Breakdown 33-48 + Build 49-64, never Outro)
-    arr = proj.get("arrangement", {})
-    clips = arr.get("pattern_clips", [])
-    updated_clips: list[dict[str, Any]] = []
-    has_bld_piano = False
-    for cl in clips:
-        if cl.get("pattern_id") == "pat_piano_brk":
-            updated_clips.append({
-                "pattern_id": "pat_piano_brk",
-                "playlist_track": cl.get("playlist_track", 5),
-                "start_bar": 33,
-                "repeat": 1,
-            })
-        elif cl.get("pattern_id") == "pat_piano_bld":
-            has_bld_piano = True
-            updated_clips.append(cl)
-        else:
-            updated_clips.append(cl)
-    if not has_bld_piano:
-        updated_clips.append({
-            "pattern_id": "pat_piano_bld",
-            "playlist_track": 5,
-            "start_bar": 49,
-            "repeat": 1,
-        })
-    arr["pattern_clips"] = updated_clips
+    # Build arrangement clips and patterns from the selected arrangement plan
+    _build_arrangement_from_plan(proj, plan, scale_pcs, root_pc, prog_degrees, piano_mode)
 
     arp_density = float(spec.get("arp_density", 1.0))
     lead_gate_density = min(0.85, float(spec.get("lead_gate_density", 0.80)))
@@ -583,7 +1110,7 @@ def apply_variation_and_manifest(
         main_lead_onsets: list[float] = []
         for tr in pat.get("tracks", []):
             cid = str(tr.get("channel_id", ""))
-            if cid == "ch_piano":
+            if cid in ("ch_piano", "ch_pad"):
                 continue
             if cid == "ch_kick_dsp":
                 # B4 (MIDI 59, -1 semitone on FPC_Drums.fst Sampler) for thick sub-punch + velocity 127
@@ -593,7 +1120,7 @@ def apply_variation_and_manifest(
                 continue
             if cid == "ch_drums":
                 # Keep snare/clap (D2/D#2) on beats 2 & 4 in bars 0..14, preserve bar 15 fill outside buildup
-                if pid != "pat_drm_bld":
+                if not pid.startswith("pat_drm_bld"):
                     filtered = []
                     for n in tr.get("notes", []):
                         p_str = str(n.get("pitch", ""))
@@ -611,12 +1138,27 @@ def apply_variation_and_manifest(
             notes = tr.get("notes", [])
             new_notes: list[dict[str, Any]] = []
             prev_sub_midi: int | None = None
+            motif_id = motif_style["id"]
 
             for idx, note in enumerate(notes):
+                sb_val = float(note.get("start_beat", 0.0))
+                bar_in_pat = int(sb_val // 4.0)
+                beat_in_bar = sb_val % 4.0
+                prog_slot = int(sb_val // 8.0) % len(prog_degrees)
+                chord_deg_idx = prog_degrees[prog_slot]
+
                 if cid == "ch_arp" and arp_density < 0.99 and rng.random() > arp_density and (idx % 4 != 0):
                     continue
                 if cid == "ch_lead1":
-                    # Leave breathing room in Main Lead (phrases with rests)
+                    # Motif-specific breathing space & phrasing
+                    if motif_id == "arch_phrase_gap" and (bar_in_pat % 4 == 3) and beat_in_bar >= 2.0:
+                        continue
+                    elif motif_id == "ascending_climb" and (bar_in_pat % 2 == 1) and beat_in_bar >= 3.0:
+                        continue
+                    elif motif_id == "call_response_space" and (bar_in_pat % 4 in (2, 3)) and (idx % 2 == 1):
+                        continue
+                    elif motif_id == "syncopated_stab_hook" and beat_in_bar >= 3.0 and (bar_in_pat % 2 == 0):
+                        continue
                     if lead_gate_density < 0.99 and rng.random() > lead_gate_density and (idx % 4 == 2):
                         continue
                 elif cid == "ch_lead2":
@@ -625,27 +1167,37 @@ def apply_variation_and_manifest(
                         continue
                 elif cid == "ch_lead3":
                     # High accent only in Drop 2 climax, sparse phrase peaks
-                    if pid != "pat_lead_drp2" or (idx % 8 != 0):
+                    if not pid.startswith("pat_lead_drp2") or (idx % 8 != 0):
                         continue
 
                 if "pitch" in note:
                     m = pitch_to_midi(str(note["pitch"]))
                     delta = pitch_shift
                     if cid == "ch_lead1":
-                        if contour == "arch" and (idx % 4 == 2):
-                            delta += 2
-                        elif contour == "ascending" and (idx % 4 == 3):
-                            delta += 3
-                        elif contour == "call_response" and (idx % 8 >= 4):
+                        if motif_id == "arch_phrase_gap":
+                            if bar_in_pat in (6, 7, 14, 15):
+                                delta += 3
+                            elif idx % 4 == 2:
+                                delta += 2
+                        elif motif_id == "ascending_climb":
+                            delta += (bar_in_pat // 4)
+                            if bar_in_pat >= 14:
+                                delta += 2
+                        elif motif_id == "call_response_space" and (bar_in_pat % 4 >= 2):
                             delta -= 2
+                        elif motif_id == "syncopated_stab_hook" and (bar_in_pat in (2, 3, 10, 11)):
+                            delta += 4
                     elif cid == "ch_lead2":
                         delta -= 7  # Counter-line sits below Main Lead
                     elif cid == "ch_lead3":
                         delta += 12  # High octave sparkle accent
-                    elif cid == "ch_arp" and arp_mode == "octave_jump" and (idx % 4 == 3):
-                        delta += 12
-                    elif cid == "ch_arp" and arp_mode == "fifth_accent" and (idx % 4 == 2):
-                        delta += 7
+                    elif cid == "ch_arp":
+                        # Shift arp slightly toward current chord root degree
+                        delta += (chord_deg_idx % 5)
+                        if arp_mode == "octave_jump" and (idx % 4 == 3):
+                            delta += 12
+                        elif arp_mode == "fifth_accent" and (idx % 4 == 2):
+                            delta += 7
 
                     snapped = snap_to_scale(m + delta, scale_pcs)
                     if role_spec:
@@ -660,20 +1212,30 @@ def apply_variation_and_manifest(
                         if cid == "ch_lead2":
                             prev_sub_midi = snapped
                     elif "sub_bass" in cid:
-                        while snapped < 36:
+                        target_pc = root_pc if pid.startswith("pat_sub_static") else deg[chord_deg_idx]
+                        oct_base = 36 + target_pc
+                        while oct_base < 36:
+                            oct_base += 12
+                        while oct_base > 48:
+                            oct_base -= 12
+                        snapped = oct_base
+                    elif "mid_bass" in cid:
+                        target_pc = deg[chord_deg_idx]
+                        base_oct = 48 if (m % 12 == (m - 12) % 12 and m >= 55) else 36
+                        if m + pitch_shift >= 55:
+                            base_oct = 48
+                        snapped = base_oct + target_pc
+                        while snapped < 40:
                             snapped += 12
-                        if idx % 4 == 0:
-                            oct_base = ((snapped // 12) * 12) + root_pc
-                            while oct_base < 36:
-                                oct_base += 12
-                            while oct_base > 48:
-                                oct_base -= 12
-                            snapped = oct_base
+                        while snapped > 64:
+                            snapped -= 12
                     note["pitch"] = midi_to_pitch(snapped)
 
                 if "start_beat" in note:
                     sb = float(note["start_beat"])
                     if cid == "ch_arp" and arp_mode == "syncopated" and (idx % 4 == 1):
+                        sb = max(0.0, min(pat_len_beats - 0.125, sb + 0.25))
+                    elif cid == "ch_lead1" and motif_id == "syncopated_stab_hook" and (idx % 4 == 1):
                         sb = max(0.0, min(pat_len_beats - 0.125, sb + 0.25))
                     note["start_beat"] = round(sb, 3)
 
@@ -744,7 +1306,8 @@ def apply_variation_and_manifest(
                         if tcid != "ch_lead1":
                             n["velocity"] = max(45, int(int(n.get("velocity", 80)) * 0.78))
 
-    # Remove any isolated single-snare hits in break/sparse bars
+    # Apply rhythm pattern style to ch_drums, then remove any isolated single-snare hits in break/sparse bars
+    _apply_rhythm_style(proj, rhythm_mode, rng)
     detect_and_fix_break_single_snares(proj, fix=True)
     return proj
 
@@ -978,10 +1541,11 @@ def compute_piano_summary(proj: dict[str, Any]) -> dict[str, Any]:
             "bars": length_bars,
             "notes": note_count * int(cl.get("repeat", 1)),
         })
+    outro_start_bar = int(proj.get("meta", {}).get("arrangement_plan", {}).get("outro_start_bar", 97))
     return {
         "sections": sections,
         "section_str": ", ".join(f"{s['pattern_id']} (bars {s['start_bar']}-{s['end_bar']}, {s['notes']} notes)" for s in sections) or "none",
-        "in_outro": any(s["end_bar"] >= 97 for s in sections),
+        "in_outro": any(s["end_bar"] >= outro_start_bar for s in sections),
     }
 
 
@@ -1076,7 +1640,7 @@ def generate_track_json_with_gemini(
             )
             spec = json.loads(resp.text)
             if isinstance(spec, dict) and "pitch_shift" in spec:
-                proj = apply_variation_and_manifest(base_project, spec, seed)
+                proj = apply_variation_and_manifest(base_project, spec, seed, take_idx=index)
                 return proj, f"Gemini API ({model_name})", ""
             fallback_reason = "gemini_invalid_spec_structure"
         except Exception as exc:
@@ -1100,7 +1664,7 @@ def generate_track_json_with_gemini(
         "mid_bass_vel_target": rng.randint(96, 108),
         "sub_bass_vel_target": 114,
     }
-    proj = apply_variation_and_manifest(base_project, fallback_spec, seed)
+    proj = apply_variation_and_manifest(base_project, fallback_spec, seed, take_idx=index)
     return proj, "Structured Variation Fallback (Aurora Ascent Spec)", fallback_reason
 
 
@@ -1111,6 +1675,7 @@ def run_generator(
     manifest_trace: dict[str, Any],
     work_dir: pathlib.Path = WORK_DIR,
     stem_override: str | None = None,
+    reference_structures: list[dict[str, Any]] | None = None,
 ) -> tuple[pathlib.Path, dict[str, Any], pathlib.Path]:
     """Run one generation pass (JSON -> FLP) and return (flp_path, report_meta, json_path)."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -1144,6 +1709,9 @@ def run_generator(
 
     snare_check = detect_and_fix_break_single_snares(project_data, fix=False)
     meta_info = project_data.get("meta", {})
+    flp_val = validate_flp(flp_path)
+    structure_sig = compute_structure_signature(project_data, flp_stats=flp_val.get("stats"))
+    diversity_check = compare_structure_diversity(structure_sig, reference_structures or [])
     report_meta = {
         "generation_mode": source_mode,
         "fallback_reason": fallback_reason,
@@ -1162,6 +1730,18 @@ def run_generator(
         "main_lead_timbre": meta_info.get("main_lead_timbre", "synth"),
         "main_lead_preset": meta_info.get("main_lead_preset", "Sytrus_Lead_FatSaw.fst"),
         "main_lead_timbre_reason": meta_info.get("main_lead_timbre_reason", ""),
+        "arrangement_plan": meta_info.get("arrangement_plan", {}),
+        "arrangement_plan_reason": meta_info.get("arrangement_plan_reason", ""),
+        "chord_progression_id": meta_info.get("chord_progression_id", "unknown"),
+        "chord_progression_label": meta_info.get("chord_progression_label", "unknown"),
+        "chord_progression_reason": meta_info.get("chord_progression_reason", ""),
+        "rhythm_pattern_mode": meta_info.get("rhythm_pattern_mode", "unknown"),
+        "rhythm_pattern_label": meta_info.get("rhythm_pattern_label", "unknown"),
+        "rhythm_pattern_reason": meta_info.get("rhythm_pattern_reason", ""),
+        "lead_motif_style": meta_info.get("lead_motif_style", "unknown"),
+        "lead_motif_reason": meta_info.get("lead_motif_reason", ""),
+        "structure_signature": structure_sig,
+        "diversity_check": diversity_check,
         "kick_change_summary": "ch_kick_dsp: FPC_Kit.fst(C2重複) -> FPC_Drums.fst(FPC 1 Kick.wav @ B4, vel=127, EQ2+Comp)",
         "lead_reverb_setting": "ch_lead1/ch_lead2: Fruity Reeverb 2 OFF (Dry, Delay 3 only on ch_lead1 synth)",
     }
@@ -1358,8 +1938,10 @@ def main() -> None:
     state_warning = ""
     try:
         known_md5s = set(state_store.load(limit=RECENT_MD5_LIMIT))
+        recent_structures = state_store.load_structures(limit=10)
     except Exception as exc:
         known_md5s = set()
+        recent_structures = []
         state_warning = f"state_load_failed: {exc}"
         print(f"[WARN] {state_warning}")
 
@@ -1386,6 +1968,7 @@ def main() -> None:
                 manifest_trace=manifest_trace,
                 work_dir=WORK_DIR,
                 stem_override=stem,
+                reference_structures=recent_structures,
             )
             md5_hex = calc_md5(flp_path)
             if md5_hex not in known_md5s and md5_hex not in batch_md5s:
@@ -1397,8 +1980,17 @@ def main() -> None:
 
         batch_md5s.add(md5_hex)
         known_md5s.add(md5_hex)
+        cur_sig = report_meta.get("structure_signature")
+        if isinstance(cur_sig, dict):
+            recent_structures.append(cur_sig)
         try:
-            state_store.save(md5_hex, batch_id=batch_id, take_idx=i, limit=RECENT_MD5_LIMIT)
+            state_store.save(
+                md5_hex,
+                batch_id=batch_id,
+                take_idx=i,
+                limit=RECENT_MD5_LIMIT,
+                structure_sig=cur_sig if isinstance(cur_sig, dict) else None,
+            )
         except Exception as exc:
             save_warn = f"state_save_failed: {exc}"
             state_warning = f"{state_warning}; {save_warn}".strip("; ")
