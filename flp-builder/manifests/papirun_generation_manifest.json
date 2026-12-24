@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.57.0",
+  "version": "0.58.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1175,6 +1175,29 @@
       "test_method": "ピッチ上昇のみ／Wet上昇のみを基準と一変数比較",
       "evidence_status": "consensus_leaning",
       "sources": "gemini_dtm_knowledge_2026-12-24_1545",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_24_web_b": {
+    "lead_delay_throw_phrase_end": {
+      "description": "リードのディレイ・スロー: 常時でなくフレーズ末尾1音だけsendを開く（send自動化は複数出典で合意、feedback30-55%は出典不一致のため単独主張寄り・確定値にしない）。1937是正後のA/B前提",
+      "test_method": "常時ディレイA vs フレーズ末尾スローBを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-24_1855 myloops/tonefieldaudio",
+      "profile": "classic_trance"
+    },
+    "neapolitan_flatII6_iv_substitute": {
+      "description": "ナポリ和音♭II6をiv代替として第一転回でVへ解決（AmならBb/D→E→Am。理論は複数出典で合意、classic Trance適用は単独提案）。既存neapolitan候補と重なる部分は二重適用せずiv代替配置の比較設計のみ記録",
+      "test_method": "iv配置A vs ♭II6代替Bを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-24_1855 nameonthebeat/beatkey",
+      "profile": "classic_trance"
+    },
+    "arp_accent_cycle_3_5step_cutoff_routing": {
+      "description": "arpアクセント周期3または5stepのvelocityアクセントをfilter cutoffへルーティング＋16step中1-2step休符（原則は合意寄り）。既存7step周期知見と周期だけ変える一変数A/B前提",
+      "test_method": "7step基準A vs 3step／5step周期Bを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-24_1855 crystalkarat/creatorzplus",
       "profile": "classic_trance"
     }
   }
