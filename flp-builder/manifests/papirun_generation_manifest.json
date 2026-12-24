@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.53.0",
+  "version": "0.54.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1079,6 +1079,52 @@
       "test_method": "現行ブレイク構成Aに対し3フェーズ配分のみ差し替えたBを比較（コード・音色固定）",
       "evidence_status": "single_claim",
       "sources": "web_research_2026-12-24_0055 (myloops)",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_24_b": {
+    "drum_4bar_variation_design": {
+      "description": "4小節単位のドラム変化設計（反復へ小さな変化を入れる原則は合意寄り、具体手順は単独主張）: 2小節目16分ハット→3小節目オープンハット1発→4小節目タム/フラム/キック抜き。1937リズム隊是正後の実音確認とセットで試験する前提",
+      "test_method": "変化なし4小節反復A vs 上記変化Bを一変数比較（他パート固定）",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_0856",
+      "profile": "classic_trance"
+    },
+    "kick_clap_straight_top_swing_microtiming": {
+      "description": "キック＆クラップ直置き＋上モノのみ浅いスイング52-54%／クラップ±msマイクロタイミング（土台ストレート固定の原則は合意寄り、数値は単独主張の目安）。既存no-swing方針・固定ticksナッジと対照のため一変数A/B前提",
+      "test_method": "B1スイングのみ／B2クラップずらしのみを基準Aと一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_0856",
+      "profile": "classic_trance"
+    },
+    "kick_separated_drum_bus_parallel_comp_clipper": {
+      "description": "キック分離ドラムバスのパラレルコンプ＋クリッパー役割分離（パラレル圧縮自体は既出のため新規分のみ）: キック分離ルーティング、Attack約10ms、GR 4-5dB、クリッパーとの役割分離。ゴーストキックのサイドチェインはclassic枠外",
+      "test_method": "キック分離なしA vs 分離＋パラレルコンプBを一変数比較（レベルマッチ）",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_0856",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_24_c": {
+    "pad_rootless_inversion_section_progressions": {
+      "description": "ルート抜き転回形パッド＋セクション別3進行の役割分担（原則は合意寄り、音域・構成例は単独主張寄り）: 最低声部は3度/5度でルートはベースへ譲る、パッド音域A3-C5目安、i-VI-III-VII／i-VII-VI-VII／VI-VII-iのセクション役割分担。add9/sus・トップボイス固定・共通音保持は既出のため二重適用しない",
+      "test_method": "現行パッドA vs ルート抜き転回形Bを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_1244",
+      "profile": "classic_trance"
+    },
+    "four_note_motif_anchor_climb_peak_resolution": {
+      "description": "Anchor→Climb→Peak→Resolutionの4音モチーフ＋コード追従トランスポーズで輪郭を保つ手順（Peakを他ノートの1.5倍以上にする具体値は単独主張、確定値にしない）。ピーク希少性・終端変更・短いグライドは既出のため二重適用しない",
+      "test_method": "現行モチーフA vs 4音型Bを一変数比較（音色・コード固定）",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_1244",
+      "profile": "classic_trance"
+    },
+    "rhythm_333322_dotted_eighth_bar_crossing": {
+      "description": "333322／666644の小節内帳尻合わせ＋2-4小節跨ぎ付点8分と末尾調整（単独主張）。3-3-2リズム・arpゲート長・フィルター推移は既出/近接のため二重適用しない",
+      "test_method": "3-3-2基準A vs 333322配置Bを一変数比較",
+      "evidence_status": "single_claim",
+      "sources": "gemini_dtm_knowledge_2026-12-24_1244",
       "profile": "classic_trance"
     }
   }
