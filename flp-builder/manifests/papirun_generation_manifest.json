@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.54.0",
+  "version": "0.55.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1125,6 +1125,15 @@
       "test_method": "3-3-2基準A vs 333322配置Bを一変数比較",
       "evidence_status": "single_claim",
       "sources": "gemini_dtm_knowledge_2026-12-24_1244",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_23_c": {
+    "dominant_pedal_placement_am_g_f_e_cadence": {
+      "description": "ドミナントペダルの配置（ブレイク終盤〜ドロップ前）＋Am-G-F-E終止の一変数比較（合意寄り）。ペダルポイント自体・相対長調リフレームは既出のため二重適用せず、配置と終止進行の比較設計のみ記録",
+      "test_method": "現行終止A vs ドミナントペダル配置＋Am-G-F-E終止Bを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-23_1245",
       "profile": "classic_trance"
     }
   }
