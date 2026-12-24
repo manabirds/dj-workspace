@@ -22,11 +22,18 @@ def build_report_md(
     rm = report_meta or {}
 
     status = "PASS (Invalid data 無し)" if validation.get("valid") else "FAIL"
+    manifest_sha = rm.get("manifest_sha256", rm.get("manifest_sha256_12", "unknown"))
+    manifest_source = rm.get("manifest_source", "bundled_fallback")
+    manifest_version = rm.get("manifest_version", "unknown")
+    manifest_commit = rm.get("manifest_commit", "unknown")
+    manifest_fallback_reason = rm.get("manifest_fallback_reason", "none")
     manifest_trace_str = (
-        f"v{rm.get('manifest_version', 'unknown')} "
-        f"(sha256={rm.get('manifest_sha256_12', 'unknown')}, "
+        f"v{manifest_version} "
+        f"(source={manifest_source}, "
+        f"sha256={manifest_sha}, "
         f"match={rm.get('manifest_match', 'UNSPECIFIED')}, "
-        f"commit={rm.get('manifest_commit', 'unknown')})"
+        f"commit={manifest_commit}, "
+        f"fallback_reason={manifest_fallback_reason})"
     )
     dedup_str = rm.get("dedup_status", "UNKNOWN")
     if rm.get("dedup_reason"):
@@ -66,6 +73,11 @@ def build_report_md(
         f"- **生成方式**: {source_mode}",
         f"- **fallback_reason**: {rm.get('fallback_reason') or 'none'}",
         f"- **Manifest証跡**: {manifest_trace_str}",
+        f"- **manifest_source**: {manifest_source}",
+        f"- **manifest_version**: {manifest_version}",
+        f"- **manifest_commit**: {manifest_commit}",
+        f"- **manifest_sha256**: {manifest_sha}",
+        f"- **manifest_fallback_reason**: {manifest_fallback_reason}",
         f"- **Seed**: `raw={seed_raw} / int32={seed_int32}`",
         f"- **FLP MD5**: `{rm.get('flp_md5', 'unknown')}`",
         f"- **Dedup**: {dedup_str}",

@@ -33,6 +33,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
 from build_midi import pitch_to_midi  # noqa: E402
+from manifest_loader import load_manifest_with_trace as _load_dynamic_manifest_with_trace  # noqa: E402
 from review import build_report_md  # noqa: E402
 from validator import validate_flp  # noqa: E402
 
@@ -176,29 +177,8 @@ def calc_md5(path: pathlib.Path) -> str:
 
 
 def load_manifest_with_trace(manifest_path: pathlib.Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    expected_version = os.environ.get("EXPECTED_MANIFEST_VERSION", "").strip()
-    manifest_commit = os.environ.get("MANIFEST_COMMIT", "unknown").strip()
-    raw = manifest_path.read_bytes()
-    sha256_12 = hashlib.sha256(raw).hexdigest()[:12]
-    data = json.loads(raw.decode("utf-8"))
-    actual_version = str(data.get("version", "unknown"))
-
-    if not expected_version:
-        manifest_match = "UNSPECIFIED"
-    elif actual_version == expected_version:
-        manifest_match = "MATCH"
-    else:
-        manifest_match = f"WARN_MISMATCH(expected={expected_version},actual={actual_version})"
-        print(f"[WARN] MANIFEST_VERSION_{manifest_match} path={manifest_path}")
-
-    trace = {
-        "manifest_path": str(manifest_path),
-        "manifest_version": actual_version,
-        "manifest_commit": manifest_commit,
-        "manifest_sha256_12": sha256_12,
-        "manifest_match": manifest_match,
-    }
-    return data, trace
+    """Load latest Manifest dynamically with bundled fallback and trace metadata."""
+    return _load_dynamic_manifest_with_trace(manifest_path, storage_module=storage)
 
 
 def download_fx_presets_from_gcs() -> int:
@@ -872,6 +852,17 @@ def main() -> None:
             report_meta=report_meta,
         )
         report_path.write_text(report_md, encoding="utf-8")
+        print(json.dumps({
+            "event": "track_generated",
+            "stem": stem,
+            "take_idx": i,
+            "manifest_source": report_meta.get("manifest_source", "unknown"),
+            "manifest_version": report_meta.get("manifest_version", "unknown"),
+            "manifest_commit": report_meta.get("manifest_commit", "unknown"),
+            "manifest_sha256": report_meta.get("manifest_sha256", report_meta.get("manifest_sha256_12", "unknown")),
+            "manifest_fallback_reason": report_meta.get("manifest_fallback_reason", "none"),
+            "valid": bool(validation.get("valid")),
+        }, ensure_ascii=False))
 
         if not validation["valid"]:
             raise RuntimeError(f"Validation failed for {stem}: {validation['errors']}")
