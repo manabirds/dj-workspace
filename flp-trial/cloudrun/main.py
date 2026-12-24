@@ -9,9 +9,11 @@ import json
 import os
 import pathlib
 import random
+import re
 import subprocess
 import sys
-from typing import Any
+import uuid
+from typing import Any, Mapping
 
 try:
     import google.auth
@@ -1266,9 +1268,60 @@ def verify_seed_effectiveness(
     }
 
 
+def build_execution_context(
+    now: datetime.datetime | None = None,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Build execution-unique timestamp, execution_id, and batch_id."""
+    dt = (now or datetime.datetime.now(JST)).astimezone(JST)
+    ts = dt.strftime("%Y%m%d_%H%M%S")
+    env_map = env if env is not None else os.environ
+    raw_exec = str(env_map.get("CLOUD_RUN_EXECUTION", "")).strip()
+    if raw_exec:
+        tail = raw_exec.split("-")[-1]
+        cleaned_tail = re.sub(r"[^a-zA-Z0-9]", "", tail)[:8]
+        cleaned_full = re.sub(r"[^a-zA-Z0-9]", "", raw_exec)[-8:]
+        exec_short = cleaned_tail or cleaned_full or uuid.uuid4().hex[:6]
+        execution_id = raw_exec
+    else:
+        exec_short = uuid.uuid4().hex[:6]
+        execution_id = f"local-{exec_short}"
+    return {
+        "ts": ts,
+        "execution_id": execution_id,
+        "execution_short": exec_short,
+        "batch_id": f"{ts}_{exec_short}",
+    }
+
+
+def drive_file_exists(drive_service: Any, folder_id: str, filename: str) -> bool:
+    """Return True if a non-trashed file with the exact name already exists in folder_id."""
+    escaped = filename.replace("'", "\\'")
+    q = f"'{folder_id}' in parents and name = '{escaped}' and trashed = false"
+    res = drive_service.files().list(q=q, fields="files(id, name)", pageSize=1).execute()
+    return bool(res.get("files"))
+
+
+def ensure_unique_drive_stem(drive_service: Any, folder_id: str, base_stem: str) -> str:
+    """Ensure none of <stem>.json, <stem>.flp, <stem>_report.md already exist in Drive folder."""
+    candidates = [base_stem] + [f"{base_stem}_r{n}" for n in range(2, 21)]
+    for cand in candidates:
+        targets = (f"{cand}.json", f"{cand}.flp", f"{cand}_report.md")
+        if not any(drive_file_exists(drive_service, folder_id, name) for name in targets):
+            return cand
+    while True:
+        cand = f"{base_stem}_{uuid.uuid4().hex[:4]}"
+        targets = (f"{cand}.json", f"{cand}.flp", f"{cand}_report.md")
+        if not any(drive_file_exists(drive_service, folder_id, name) for name in targets):
+            return cand
+
+
 def upload_to_drive(drive_service: Any, folder_id: str, file_path: pathlib.Path, mime_type: str) -> str:
-    """Upload a local file to the target Google Drive folder."""
-    metadata = {"name": file_path.name, "parents": [folder_id]}
+    """Upload a local file to the target Google Drive folder without creating duplicate names."""
+    upload_name = file_path.name
+    while drive_file_exists(drive_service, folder_id, upload_name):
+        upload_name = f"{file_path.stem}_{uuid.uuid4().hex[:4]}{file_path.suffix}"
+    metadata = {"name": upload_name, "parents": [folder_id]}
     media = MediaFileUpload(str(file_path), mimetype=mime_type, resumable=True)
     created = (
         drive_service.files()
@@ -1286,7 +1339,10 @@ def main() -> None:
     manifest_data, manifest_trace = load_manifest_with_trace(MANIFEST_PATH)
     track_count = int(os.environ.get("TRACK_COUNT", "3"))
     drive_folder_id = os.environ.get("DRIVE_FOLDER_ID", RECENT_MD5_DRIVE_PARENT_ID)
-    ts = datetime.datetime.now(JST).strftime("%Y%m%d_%H%M")
+    exec_ctx = build_execution_context()
+    batch_id = exec_ctx["batch_id"]
+    execution_id = exec_ctx["execution_id"]
+    execution_short = exec_ctx["execution_short"]
 
     oauth_json = os.environ.get("DRIVE_OAUTH_TOKEN_JSON", "").strip()
     if oauth_json:
@@ -1309,7 +1365,8 @@ def main() -> None:
 
     batch_md5s: set[str] = set()
     for i in range(1, track_count + 1):
-        stem = f"aurora_ascent_cr_{ts}_t{i:02d}"
+        base_stem = f"aurora_ascent_cr_{batch_id}_t{i:02d}"
+        stem = ensure_unique_drive_stem(drive_service, drive_folder_id, base_stem)
         flp_path = WORK_DIR / f"{stem}.flp"
         json_path = WORK_DIR / f"{stem}.json"
         report_path = WORK_DIR / f"{stem}_report.md"
@@ -1321,7 +1378,7 @@ def main() -> None:
         dedup_reason = ""
 
         for attempt in range(MAX_DEDUP_ATTEMPTS):
-            seed = derive_seed(ts, i, attempt)
+            seed = derive_seed(batch_id, i, attempt)
             flp_path, report_meta, json_path = run_generator(
                 take_idx=i,
                 seed=seed,
@@ -1341,16 +1398,19 @@ def main() -> None:
         batch_md5s.add(md5_hex)
         known_md5s.add(md5_hex)
         try:
-            state_store.save(md5_hex, batch_id=ts, take_idx=i, limit=RECENT_MD5_LIMIT)
+            state_store.save(md5_hex, batch_id=batch_id, take_idx=i, limit=RECENT_MD5_LIMIT)
         except Exception as exc:
             save_warn = f"state_save_failed: {exc}"
             state_warning = f"{state_warning}; {save_warn}".strip("; ")
             print(f"[WARN] {save_warn}")
 
         report_meta.update({
-            "batch_id": ts,
+            "batch_id": batch_id,
+            "execution_id": execution_id,
+            "execution_short": execution_short,
             "take_idx": i,
             "seed": seed,
+            "flp_filename": flp_path.name,
             "flp_md5": md5_hex,
             "dedup_status": dedup_status,
             "dedup_reason": dedup_reason,
@@ -1371,7 +1431,10 @@ def main() -> None:
         print(json.dumps({
             "event": "track_generated",
             "stem": stem,
+            "batch_id": batch_id,
+            "execution_id": execution_id,
             "take_idx": i,
+            "flp_md5": md5_hex,
             "manifest_source": report_meta.get("manifest_source", "unknown"),
             "manifest_version": report_meta.get("manifest_version", "unknown"),
             "manifest_commit": report_meta.get("manifest_commit", "unknown"),

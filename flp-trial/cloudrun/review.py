@@ -72,6 +72,8 @@ def build_report_md(
         f"# 検証レポート: {track_name}",
         "",
         f"- **生成日時**: {now}",
+        f"- **実行ID (Execution ID)**: `{rm.get('execution_id', 'unknown')}` (batch_id=`{rm.get('batch_id', 'unknown')}`)",
+        f"- **対象FLP**: `{rm.get('flp_filename', f'{track_name}.flp')}`",
         f"- **生成方式**: {source_mode}",
         f"- **fallback_reason**: {rm.get('fallback_reason') or 'none'}",
         f"- **Manifest証跡**: {manifest_trace_str}",
