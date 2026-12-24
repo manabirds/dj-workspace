@@ -212,12 +212,257 @@ def snap_to_scale(midi_num: int, scale_pcs: set[int]) -> int:
     return m
 
 
+# Role definitions for Lead / Sub-Lead / Accent / Arp / Piano separation
+LEAD_ROLE_SPECS: dict[str, dict[str, Any]] = {
+    "ch_lead1": {
+        "role": "main_lead",
+        "label": "Main Lead",
+        "midi_min": 64,
+        "midi_max": 86,
+        "max_dur": 1.5,
+        "vel_min": 84,
+        "vel_max": 115,
+    },
+    "ch_lead2": {
+        "role": "sub_lead",
+        "label": "Sub Lead",
+        "midi_min": 52,
+        "midi_max": 74,
+        "max_dur": 1.0,
+        "vel_min": 62,
+        "vel_max": 86,
+    },
+    "ch_lead3": {
+        "role": "lead_accent",
+        "label": "Lead Accent",
+        "midi_min": 76,
+        "midi_max": 96,
+        "max_dur": 0.5,
+        "vel_min": 55,
+        "vel_max": 72,
+    },
+    "ch_arp": {
+        "role": "arp",
+        "label": "Arp Backing",
+        "midi_min": 48,
+        "midi_max": 74,
+        "max_dur": 0.20,
+        "vel_min": 72,
+        "vel_max": 108,
+    },
+}
+
+
+def choose_main_lead_timbre(spec: dict[str, Any], target_key: str, contour: str) -> tuple[str, str, str, str]:
+    """Select Main Lead timbre (Grand Piano vs Fat Saw Synth) and return (timbre_id, preset, channel_name, reason)."""
+    explicit = str(spec.get("main_lead_timbre", "")).strip().lower()
+    if explicit == "piano" or (explicit != "synth" and (target_key in ("Fm", "Dm", "Cm") or contour == "call_response")):
+        reason = (
+            f"Grand Piano selected (key={target_key}, contour={contour}: "
+            "lyrical/emotional minor call-response topline suits Sytrus_Piano_Grand)"
+        )
+        return "piano", "Sytrus_Piano_Grand.fst", "Main Lead (Grand Piano)", reason
+    reason = (
+        f"Fat Saw Synth selected (key={target_key}, contour={contour}: "
+        "high-energy uplifting anthem topline suits Sytrus_Lead_FatSaw)"
+    )
+    return "synth", "Sytrus_Lead_FatSaw.fst", "Main Lead (Fat Saw)", reason
+
+
+def _clamp_to_register(midi_num: int, midi_min: int, midi_max: int, scale_pcs: set[int]) -> int:
+    """Shift by octaves into [midi_min, midi_max] and snap to scale."""
+    m = int(midi_num)
+    while m < midi_min:
+        m += 12
+    while m > midi_max:
+        m -= 12
+    m = max(midi_min, min(midi_max, m))
+    return snap_to_scale(m, scale_pcs)
+
+
+def _enforce_monophonic_channel(notes: list[dict[str, Any]], max_dur: float, pat_len_beats: float) -> list[dict[str, Any]]:
+    """Ensure strictly monophonic non-overlapping notes with duration <= max_dur."""
+    if not notes:
+        return []
+    ordered = sorted(notes, key=lambda n: (float(n.get("start_beat", 0.0)), pitch_to_midi(str(n.get("pitch", "A4")))))
+    deduped: list[dict[str, Any]] = []
+    for n in ordered:
+        sb = float(n.get("start_beat", 0.0))
+        if deduped and abs(sb - float(deduped[-1].get("start_beat", 0.0))) < 0.05:
+            continue
+        deduped.append(n)
+    for i, n in enumerate(deduped):
+        sb = float(n.get("start_beat", 0.0))
+        db = min(float(n.get("duration_beat", 0.25)), max_dur)
+        next_sb = float(deduped[i + 1].get("start_beat", pat_len_beats)) if i + 1 < len(deduped) else pat_len_beats
+        max_allowed = max(0.125, next_sb - sb - 0.02)
+        db = min(db, max_allowed, max(0.125, pat_len_beats - sb - 0.02))
+        n["start_beat"] = round(sb, 3)
+        n["duration_beat"] = round(max(0.125, db), 3)
+    return deduped
+
+
+def _build_piano_patterns(scale_pcs: set[int], root_pc: int, piano_mode: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build expressive, grid-aligned Breakdown (16bar) and Build (16bar) piano patterns without off-timing."""
+    # Diatonic triad/add9 degrees in minor/major scale
+    sorted_pcs = sorted(scale_pcs)
+    root_idx = sorted_pcs.index(root_pc) if root_pc in sorted_pcs else 0
+    deg = [sorted_pcs[(root_idx + i) % len(sorted_pcs)] for i in range(7)]
+
+    def _pc_to_midi(pc: int, octave: int) -> int:
+        return (octave + 1) * 12 + pc
+
+    # Progression: i (0) -> VI (5) -> III (2) -> VII (6) -> i (0) -> VI (5) -> iv (3) -> V (4)
+    prog_degrees = [0, 5, 2, 6, 0, 5, 3, 4]
+    brk_notes: list[dict[str, Any]] = []
+    for bar_pair_idx, d_idx in enumerate(prog_degrees):
+        bar_start = bar_pair_idx * 2
+        b0 = bar_start * 4.0
+        root_m = _pc_to_midi(deg[d_idx], 4)
+        fifth_m = _pc_to_midi(deg[(d_idx + 4) % 7], 4)
+        if fifth_m < root_m:
+            fifth_m += 12
+        third_m = _pc_to_midi(deg[(d_idx + 2) % 7], 5)
+        ninth_m = _pc_to_midi(deg[(d_idx + 1) % 7], 5)
+
+        if bar_pair_idx < 2:
+            # Bars 1-4: sparse open voicing with breathing space (rest on bar 4 beat 3-4)
+            brk_notes.append({"pitch": midi_to_pitch(root_m), "start_beat": b0, "duration_beat": 3.5, "velocity": 76})
+            brk_notes.append({"pitch": midi_to_pitch(fifth_m), "start_beat": b0, "duration_beat": 3.5, "velocity": 74})
+            brk_notes.append({"pitch": midi_to_pitch(third_m), "start_beat": b0 + 4.0, "duration_beat": 2.0, "velocity": 80})
+        elif bar_pair_idx < 4:
+            # Bars 5-8: rhythmic 8th/quarter motif with rising top voice
+            pattern = [
+                (root_m, 0.0, 1.5, 80),
+                (fifth_m, 1.5, 1.0, 78),
+                (third_m, 2.5, 1.0, 84),
+                (ninth_m, 4.0, 1.5, 86),
+                (third_m, 6.0, 1.0, 82),
+            ]
+            if piano_mode == "broken_arp":
+                pattern.append((fifth_m, 5.5, 0.5, 76))
+            for m, off, dur, vel in pattern:
+                brk_notes.append({"pitch": midi_to_pitch(m), "start_beat": b0 + off, "duration_beat": dur, "velocity": vel})
+        elif bar_pair_idx < 6:
+            # Bars 9-12: octave-lifted motif (grid-aligned, no intentional off-timing)
+            for off, m, dur, vel in [
+                (0.0, root_m, 1.5, 84),
+                (1.5, third_m, 1.0, 88),
+                (3.0, ninth_m, 1.0, 90),
+                (4.0, third_m + 12, 1.5, 92),
+                (6.0, fifth_m + 12, 1.5, 88),
+            ]:
+                brk_notes.append({"pitch": midi_to_pitch(m), "start_beat": b0 + off, "duration_beat": dur, "velocity": vel})
+        else:
+            # Bars 13-16: V7 dominant climax with rising velocity and clear apex at bar 15
+            vel_base = 88 if bar_pair_idx == 6 else 96
+            for off, m, dur, vel in [
+                (0.0, root_m, 1.0, vel_base),
+                (1.0, fifth_m, 1.0, vel_base + 2),
+                (2.0, third_m, 1.0, vel_base + 4),
+                (3.0, ninth_m, 1.0, vel_base + 6),
+                (4.0, third_m + 12, 1.5, vel_base + 8),
+                (5.5, fifth_m + 12, 1.0, vel_base + 6),
+            ]:
+                brk_notes.append({"pitch": midi_to_pitch(m), "start_beat": b0 + off, "duration_beat": dur, "velocity": min(110, vel)})
+
+    # Build pattern (16 bars = 64 beats): rhythmic support thinning out before beat 63 (1-beat silence before drop)
+    bld_notes: list[dict[str, Any]] = []
+    for bar in range(15):  # Stop at bar 15 (beat 60) -> clean 4-beat/1-beat breath before Drop 1
+        d_idx = prog_degrees[(bar // 2) % len(prog_degrees)]
+        b0 = bar * 4.0
+        root_m = _pc_to_midi(deg[d_idx], 4)
+        third_m = _pc_to_midi(deg[(d_idx + 2) % 7], 5)
+        step = 1.0 if bar < 8 else 0.5
+        t = 0.0
+        while t < 3.9:
+            if bar == 14 and t >= 2.5:
+                break
+            m = root_m if (int(t * 2) % 2 == 0) else third_m
+            vel = min(108, 72 + bar * 2)
+            bld_notes.append({"pitch": midi_to_pitch(m), "start_beat": round(b0 + t, 3), "duration_beat": round(step * 0.75, 3), "velocity": vel})
+            t += step
+
+    pat_brk = {
+        "id": "pat_piano_brk",
+        "name": "Breakdown Piano 16bar",
+        "length_bars": 16,
+        "tracks": [{"channel_id": "ch_piano", "notes": brk_notes}],
+    }
+    pat_bld = {
+        "id": "pat_piano_bld",
+        "name": "Build Piano 16bar",
+        "length_bars": 16,
+        "tracks": [{"channel_id": "ch_piano", "notes": bld_notes}],
+    }
+    return pat_brk, pat_bld
+
+
+def detect_and_fix_break_single_snares(proj: dict[str, Any], fix: bool = True) -> dict[str, Any]:
+    """Detect (and optionally fix) isolated single snare/clap hits in break/sparse bars."""
+    SNARE_PITCHES = ("D2", "D#2", "E2")
+    detections: list[dict[str, Any]] = []
+
+    for pat in proj.get("patterns", []):
+        pid = str(pat.get("id", ""))
+        if not pid.startswith("pat_drm_"):
+            continue
+        length_bars = int(pat.get("length_bars", 16))
+        kick_by_bar: dict[int, int] = {}
+        for tr in pat.get("tracks", []):
+            cid = str(tr.get("channel_id", ""))
+            if cid == "ch_kick_dsp":
+                for n in tr.get("notes", []):
+                    b = int(float(n.get("start_beat", 0.0)) // 4.0)
+                    kick_by_bar[b] = kick_by_bar.get(b, 0) + 1
+            elif cid == "ch_drums":
+                for n in tr.get("notes", []):
+                    if str(n.get("pitch", "")) in ("C2", "B1"):
+                        b = int(float(n.get("start_beat", 0.0)) // 4.0)
+                        kick_by_bar[b] = kick_by_bar.get(b, 0) + 1
+
+        for tr in pat.get("tracks", []):
+            if str(tr.get("channel_id", "")) != "ch_drums":
+                continue
+            notes = tr.get("notes", [])
+            snare_by_bar: dict[int, list[dict[str, Any]]] = {}
+            for n in notes:
+                if str(n.get("pitch", "")) in SNARE_PITCHES:
+                    b = int(float(n.get("start_beat", 0.0)) // 4.0)
+                    snare_by_bar.setdefault(b, []).append(n)
+
+            bad_bars: set[int] = set()
+            for b in range(length_bars):
+                bar_snares = snare_by_bar.get(b, [])
+                bar_kicks = kick_by_bar.get(b, 0)
+                is_break_bar = (bar_kicks < 4) or (pid in ("pat_drm_intro", "pat_drm_bld"))
+                if is_break_bar and len(bar_snares) == 1:
+                    bad_bars.add(b)
+                    detections.append({
+                        "pattern_id": pid,
+                        "bar": b + 1,
+                        "kick_count": bar_kicks,
+                        "snare_beat": round(float(bar_snares[0].get("start_beat", 0.0)) % 4.0, 2),
+                    })
+
+            if fix and bad_bars:
+                tr["notes"] = [
+                    n for n in notes
+                    if not (
+                        str(n.get("pitch", "")) in SNARE_PITCHES
+                        and int(float(n.get("start_beat", 0.0)) // 4.0) in bad_bars
+                    )
+                ]
+
+    return {"count": len(detections), "details": detections}
+
+
 def apply_variation_and_manifest(
     base_project: dict[str, Any],
     spec: dict[str, Any],
     seed: int,
 ) -> dict[str, Any]:
-    """Apply musical variation spec + Manifest numerical standards to base_project (pitch/start_beat/duration_beat)."""
+    """Apply musical variation spec, lead role separation, piano placement, kick fix, and Manifest standards."""
     rng = random.Random(seed)
     proj = copy.deepcopy(base_project)
     proj.setdefault("meta", {})["title"] = spec.get("title", proj.get("meta", {}).get("title", "Aurora Ascent"))
@@ -235,26 +480,48 @@ def apply_variation_and_manifest(
     scale_pcs = {(root_pc + iv) % 12 for iv in intervals}
 
     contour = str(spec.get("lead_topline_contour", "arch"))
-    lead_step_shift = float(spec.get("lead_rhythm_shift_beats", 0.0))
-    lead_dur_scale = float(spec.get("lead_duration_scale", 1.0))
+    lead_dur_scale = min(1.0, float(spec.get("lead_duration_scale", 0.9)))
     arp_mode = str(spec.get("arp_pattern_mode", "octave_jump"))
     piano_mode = str(spec.get("piano_motif_mode", "spread"))
     arp_cutoff_base = max(140, min(175, int(spec.get("arp_cutoff_base", 158))))
     mid_vel_target = max(94, min(112, int(spec.get("mid_bass_vel_target", 103))))
     sub_vel_target = max(112, min(118, int(spec.get("sub_bass_vel_target", 114))))
 
-    # Align JSON channels with actual FLP-instantiated channels (exclude uninstantiated SFX sample channels)
-    # Fix ch_kick_dsp to use FPC_Kit.fst so it actually produces audible 4-on-the-floor kick instead of empty Sampler
-    # Reduce Lead reverb: remove Fruity Reeverb 2 from ch_lead1 and ch_lead2 so dry lead cuts through
+    timbre_id, main_preset, main_ch_name, timbre_reason = choose_main_lead_timbre(spec, target_key, contour)
+    proj["meta"]["main_lead_timbre"] = timbre_id
+    proj["meta"]["main_lead_preset"] = main_preset
+    proj["meta"]["main_lead_timbre_reason"] = timbre_reason
+
+    # Align JSON channels with actual FLP-instantiated channels & explicit role names
     for ch in proj.get("channels", []):
         cid = ch.get("id", "")
         if cid == "ch_kick_dsp":
-            ch["preset"] = "FPC_Kit.fst"
+            # Use dedicated Sampler kick (FPC_Drums.fst -> FPC 1 Kick.wav) instead of duplicating FPC_Kit.fst
+            ch["name"] = "DSP Kick 138 (Sub-Punch)"
+            ch["preset"] = "FPC_Drums.fst"
+            ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Compressor"]
             ch.pop("sample_id", None)
         elif cid == "ch_lead1":
-            ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Delay 3"]
+            ch["name"] = main_ch_name
+            ch["role"] = "main_lead"
+            ch["preset"] = main_preset
+            ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Delay 3"] if timbre_id == "synth" else ["Fruity Parametric EQ 2"]
         elif cid == "ch_lead2":
+            ch["name"] = "Sub Lead (Solist)"
+            ch["role"] = "sub_lead"
+            ch["preset"] = "Sytrus_Lead_Solist.fst"
             ch["fx"] = ["Fruity Parametric EQ 2"]
+        elif cid == "ch_lead3":
+            ch["name"] = "Lead Accent (Hypersaw)"
+            ch["role"] = "lead_accent"
+            ch["preset"] = "Sytrus_Lead_Hypersaw.fst"
+            ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Delay 3"]
+        elif cid == "ch_arp":
+            ch["name"] = "Arp Backing (Trance Pluck)"
+            ch["role"] = "arp"
+        elif cid == "ch_piano":
+            ch["name"] = "Break & Build Piano"
+            ch["role"] = "piano_backing"
 
     instantiated_ids = {
         ch.get("id")
@@ -263,62 +530,134 @@ def apply_variation_and_manifest(
     }
     proj["channels"] = [ch for ch in proj.get("channels", []) if ch.get("id") in instantiated_ids]
 
+    # Replace Breakdown Piano with expressive 16-bar pattern + add Build Piano pattern
+    pat_piano_brk, pat_piano_bld = _build_piano_patterns(scale_pcs, root_pc, piano_mode)
+    new_patterns: list[dict[str, Any]] = []
+    for pat in proj.get("patterns", []):
+        if pat.get("id") == "pat_piano_brk":
+            new_patterns.append(pat_piano_brk)
+        else:
+            new_patterns.append(pat)
+    if not any(p.get("id") == "pat_piano_bld" for p in new_patterns):
+        new_patterns.append(pat_piano_bld)
+    proj["patterns"] = new_patterns
+
+    # Update arrangement clips for piano (Breakdown 33-48 + Build 49-64, never Outro)
+    arr = proj.get("arrangement", {})
+    clips = arr.get("pattern_clips", [])
+    updated_clips: list[dict[str, Any]] = []
+    has_bld_piano = False
+    for cl in clips:
+        if cl.get("pattern_id") == "pat_piano_brk":
+            updated_clips.append({
+                "pattern_id": "pat_piano_brk",
+                "playlist_track": cl.get("playlist_track", 5),
+                "start_bar": 33,
+                "repeat": 1,
+            })
+        elif cl.get("pattern_id") == "pat_piano_bld":
+            has_bld_piano = True
+            updated_clips.append(cl)
+        else:
+            updated_clips.append(cl)
+    if not has_bld_piano:
+        updated_clips.append({
+            "pattern_id": "pat_piano_bld",
+            "playlist_track": 5,
+            "start_bar": 49,
+            "repeat": 1,
+        })
+    arr["pattern_clips"] = updated_clips
+
     arp_density = float(spec.get("arp_density", 1.0))
-    lead_gate_density = float(spec.get("lead_gate_density", 1.0))
+    lead_gate_density = min(0.85, float(spec.get("lead_gate_density", 0.80)))
 
     for pat in proj.get("patterns", []):
         pid = str(pat.get("id", ""))
         pat_len_beats = float(pat.get("length_bars", 4)) * 4.0
         pat["tracks"] = [tr for tr in pat.get("tracks", []) if tr.get("channel_id") in instantiated_ids]
+
+        # First pass: transform non-lead/non-drum or drum tracks
+        main_lead_onsets: list[float] = []
         for tr in pat.get("tracks", []):
             cid = str(tr.get("channel_id", ""))
+            if cid == "ch_piano":
+                continue
             if cid == "ch_kick_dsp":
-                # Map Sampler C4 to FPC Kick C2 (MIDI 36) with Manifest standard velocity=127
+                # B4 (MIDI 59, -1 semitone on FPC_Drums.fst Sampler) for thick sub-punch + velocity 127
                 for n in tr.get("notes", []):
-                    n["pitch"] = "C2"
+                    n["pitch"] = "B4"
                     n["velocity"] = 127
                 continue
             if cid == "ch_drums":
-                # Keep snare/clap (D2/D#2) strictly on beats 2 & 4 outside buildup (pat_drm_bld)
+                # Keep snare/clap (D2/D#2) on beats 2 & 4 in bars 0..14, preserve bar 15 fill outside buildup
                 if pid != "pat_drm_bld":
                     filtered = []
                     for n in tr.get("notes", []):
                         p_str = str(n.get("pitch", ""))
                         sb = float(n.get("start_beat", 0.0))
-                        if p_str in ("D2", "D#2") and (round(sb % 4.0, 2) not in (1.0, 3.0)):
+                        bar_idx = int(sb // 4.0)
+                        if p_str in ("D2", "D#2") and bar_idx < 15 and (round(sb % 4.0, 2) not in (1.0, 3.0)):
                             continue
                         filtered.append(n)
                     tr["notes"] = filtered
                 continue
             if any(k in cid for k in ("kick", "hh", "clap", "snare", "perc")):
                 continue
+
+            role_spec = LEAD_ROLE_SPECS.get(cid)
             notes = tr.get("notes", [])
             new_notes: list[dict[str, Any]] = []
-            for idx, note in enumerate(notes):
-                # Note-count variation (avoid identical 5830 notes across takes)
-                if "arp" in cid and arp_density < 0.99 and rng.random() > arp_density and (idx % 4 != 0):
-                    continue
-                if "lead" in cid and lead_gate_density < 0.99 and rng.random() > lead_gate_density and (idx % 4 == 2):
-                    continue
+            prev_sub_midi: int | None = None
 
-                # 1. Pitch transformation
+            for idx, note in enumerate(notes):
+                if cid == "ch_arp" and arp_density < 0.99 and rng.random() > arp_density and (idx % 4 != 0):
+                    continue
+                if cid == "ch_lead1":
+                    # Leave breathing room in Main Lead (phrases with rests)
+                    if lead_gate_density < 0.99 and rng.random() > lead_gate_density and (idx % 4 == 2):
+                        continue
+                elif cid == "ch_lead2":
+                    # Counter-line: sparser than Main Lead
+                    if idx % 2 == 1 and rng.random() > 0.65:
+                        continue
+                elif cid == "ch_lead3":
+                    # High accent only in Drop 2 climax, sparse phrase peaks
+                    if pid != "pat_lead_drp2" or (idx % 8 != 0):
+                        continue
+
                 if "pitch" in note:
                     m = pitch_to_midi(str(note["pitch"]))
                     delta = pitch_shift
-                    if "lead" in cid:
+                    if cid == "ch_lead1":
                         if contour == "arch" and (idx % 4 == 2):
                             delta += 2
                         elif contour == "ascending" and (idx % 4 == 3):
                             delta += 3
                         elif contour == "call_response" and (idx % 8 >= 4):
                             delta -= 2
-                    elif "arp" in cid and arp_mode == "octave_jump" and (idx % 4 == 3):
+                    elif cid == "ch_lead2":
+                        delta -= 7  # Counter-line sits below Main Lead
+                    elif cid == "ch_lead3":
+                        delta += 12  # High octave sparkle accent
+                    elif cid == "ch_arp" and arp_mode == "octave_jump" and (idx % 4 == 3):
                         delta += 12
-                    elif "arp" in cid and arp_mode == "fifth_accent" and (idx % 4 == 2):
+                    elif cid == "ch_arp" and arp_mode == "fifth_accent" and (idx % 4 == 2):
                         delta += 7
+
                     snapped = snap_to_scale(m + delta, scale_pcs)
-                    if "sub_bass" in cid:
-                        # Lift sub_bass out of inaudible sub-36 MIDI range into audible 36..48 range
+                    if role_spec:
+                        snapped = _clamp_to_register(snapped, role_spec["midi_min"], role_spec["midi_max"], scale_pcs)
+                        if cid == "ch_lead2" and prev_sub_midi is not None:
+                            # Restrain melodic leaps on Sub Lead counter-line (<= 7 semitones)
+                            while snapped - prev_sub_midi > 7 and snapped - 12 >= role_spec["midi_min"]:
+                                snapped -= 12
+                            while prev_sub_midi - snapped > 7 and snapped + 12 <= role_spec["midi_max"]:
+                                snapped += 12
+                            snapped = snap_to_scale(snapped, scale_pcs)
+                        if cid == "ch_lead2":
+                            prev_sub_midi = snapped
+                    elif "sub_bass" in cid:
                         while snapped < 36:
                             snapped += 12
                         if idx % 4 == 0:
@@ -330,44 +669,81 @@ def apply_variation_and_manifest(
                             snapped = oct_base
                     note["pitch"] = midi_to_pitch(snapped)
 
-                # 2. Start & duration transformation (no intentional off-timing on ch_piano)
                 if "start_beat" in note:
                     sb = float(note["start_beat"])
-                    if "lead" in cid and lead_step_shift != 0.0 and (idx % 2 == 1):
-                        sb = max(0.0, min(pat_len_beats - 0.125, sb + lead_step_shift))
-                    elif "arp" in cid and arp_mode == "syncopated" and (idx % 4 == 1):
+                    if cid == "ch_arp" and arp_mode == "syncopated" and (idx % 4 == 1):
                         sb = max(0.0, min(pat_len_beats - 0.125, sb + 0.25))
                     note["start_beat"] = round(sb, 3)
 
                 if "duration_beat" in note:
                     db = float(note["duration_beat"])
-                    if "lead" in cid and lead_dur_scale != 1.0:
-                        db = max(0.125, round(db * lead_dur_scale, 3))
+                    if role_spec:
+                        if cid in ("ch_lead1", "ch_lead2"):
+                            db = min(role_spec["max_dur"], max(0.125, round(db * lead_dur_scale, 3)))
+                        else:
+                            db = min(role_spec["max_dur"], max(0.125, round(db, 3)))
                     elif "mid_bass" in cid:
                         db = max(0.125, round(db * (0.85 if (idx % 2 == 0) else 1.05), 3))
                     note["duration_beat"] = db
 
-                # 3. Manifest numerical standards (velocity 1..127, mod_x cutoff 0..255)
                 if "mid_bass" in cid:
                     note["velocity"] = max(94, min(112, mid_vel_target + rng.randint(-5, 5)))
                 elif "sub_bass" in cid:
                     note["velocity"] = sub_vel_target
+                elif role_spec and "velocity" in note:
+                    v = int(note["velocity"]) + rng.randint(-5, 5)
+                    note["velocity"] = max(role_spec["vel_min"], min(role_spec["vel_max"], v))
                 elif "velocity" in note:
                     note["velocity"] = max(55, min(127, int(note["velocity"]) + rng.randint(-6, 6)))
 
-                if "arp" in cid:
+                if cid == "ch_arp":
                     note["cutoff"] = max(140, min(175, arp_cutoff_base + rng.randint(-12, 12)))
                 elif "sub_bass" in cid:
                     note["cutoff"] = max(160, min(190, 175 + rng.randint(-10, 10)))
                 elif "cutoff" in note:
                     note["cutoff"] = max(40, min(220, int(note["cutoff"]) + rng.randint(-10, 10)))
+
                 new_notes.append(note)
-                if "lead" in cid and spec.get("lead_subdivide") and float(note.get("duration_beat", 0)) >= 1.0 and (idx % 5 == 0):
-                    extra = copy.deepcopy(note)
-                    extra["start_beat"] = round(min(pat_len_beats - 0.125, float(note.get("start_beat", 0)) + 0.5), 3)
-                    extra["duration_beat"] = 0.375
-                    new_notes.append(extra)
+
+            if role_spec:
+                new_notes = _enforce_monophonic_channel(new_notes, role_spec["max_dur"], pat_len_beats)
+                if cid == "ch_lead1":
+                    main_lead_onsets = [float(n["start_beat"]) for n in new_notes]
+                elif cid == "ch_lead2" and main_lead_onsets:
+                    # Place Sub Lead as a true counter-line in Main Lead's spaces (offset +0.5 beat if colliding)
+                    counter_notes: list[dict[str, Any]] = []
+                    for n in new_notes:
+                        sb = float(n["start_beat"])
+                        if any(abs(sb - mo) < 0.24 for mo in main_lead_onsets):
+                            cand = round(sb + 0.5, 3)
+                            if cand + 0.25 <= pat_len_beats and all(abs(cand - mo) >= 0.24 for mo in main_lead_onsets):
+                                n["start_beat"] = cand
+                                counter_notes.append(n)
+                        else:
+                            counter_notes.append(n)
+                    # Keep ~2-4 notes/bar so Sub Lead supports without crowding Main Lead
+                    counter_notes = [n for k, n in enumerate(counter_notes) if k % 2 == 0]
+                    new_notes = _enforce_monophonic_channel(counter_notes, role_spec["max_dur"], pat_len_beats)
             tr["notes"] = new_notes
+
+        # Cross-channel simultaneous velocity sum cap across lead+arp channels (<= 240)
+        lead_tracks = [tr for tr in pat.get("tracks", []) if tr.get("channel_id") in LEAD_ROLE_SPECS]
+        if len(lead_tracks) > 1:
+            active_by_beat: dict[float, list[tuple[str, dict[str, Any]]]] = {}
+            for tr in lead_tracks:
+                tcid = str(tr.get("channel_id"))
+                for n in tr.get("notes", []):
+                    bkey = round(float(n.get("start_beat", 0.0)) * 4.0) / 4.0
+                    active_by_beat.setdefault(bkey, []).append((tcid, n))
+            for _, group in active_by_beat.items():
+                vel_sum = sum(int(n.get("velocity", 80)) for _, n in group)
+                if vel_sum > 240:
+                    for tcid, n in group:
+                        if tcid != "ch_lead1":
+                            n["velocity"] = max(45, int(int(n.get("velocity", 80)) * 0.78))
+
+    # Remove any isolated single-snare hits in break/sparse bars
+    detect_and_fix_break_single_snares(proj, fix=True)
     return proj
 
 
@@ -468,12 +844,142 @@ def compute_drum_role_stats(proj: dict[str, Any]) -> dict[str, Any]:
                         perc_n += 1
     kick_vel = kick_vels[0] if (kick_vels and len(set(kick_vels)) == 1) else (round(sum(kick_vels) / len(kick_vels), 1) if kick_vels else "n/a")
     return {
-        "kick_channel": "DSP Kick 138 (FPC_Kit.fst / C2)",
+        "kick_channel": "DSP Kick 138 (FPC_Drums.fst / FPC 1 Kick.wav @ B4)",
         "kick": kick_n,
         "kick_vel": kick_vel,
         "snare_clap": snare_n,
         "hat": hat_n,
         "other_perc": perc_n,
+    }
+
+
+def compute_lead_role_metrics(proj: dict[str, Any]) -> dict[str, Any]:
+    """Compute per-role note count, register, duration distribution, and simultaneous polyphony/velocity."""
+    target_cids = ("ch_lead1", "ch_lead2", "ch_lead3", "ch_arp", "ch_piano")
+    ch_map = {ch.get("id"): ch for ch in proj.get("channels", [])}
+    clip_repeats: dict[str, int] = {}
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pid = str(cl.get("pattern_id", ""))
+        clip_repeats[pid] = clip_repeats.get(pid, 0) + int(cl.get("repeat", 1))
+
+    per_channel: dict[str, Any] = {}
+    max_sim_voices = 0
+    max_sim_vel_sum = 0
+
+    for cid in target_cids:
+        ch = ch_map.get(cid, {})
+        notes_all: list[tuple[float, float, int, int]] = []
+        total_bars = 0
+        max_ch_poly = 0
+        for pat in proj.get("patterns", []):
+            pid = str(pat.get("id", ""))
+            reps = clip_repeats.get(pid, 1)
+            pat_bars = int(pat.get("length_bars", 0))
+            for tr in pat.get("tracks", []):
+                if tr.get("channel_id") != cid:
+                    continue
+                tnotes = tr.get("notes", [])
+                if not tnotes:
+                    continue
+                total_bars += pat_bars * max(1, reps)
+                ev = []
+                for n in tnotes:
+                    sb = float(n.get("start_beat", 0.0))
+                    db = float(n.get("duration_beat", 0.25))
+                    m = pitch_to_midi(str(n.get("pitch", "A4")))
+                    v = int(n.get("velocity", 80))
+                    for _ in range(max(1, reps)):
+                        notes_all.append((sb, db, m, v))
+                    ev.append((sb, 1))
+                    ev.append((sb + db, -1))
+                ev.sort(key=lambda x: (x[0], x[1]))
+                cur = 0
+                for _, d in ev:
+                    cur += d
+                    if cur > max_ch_poly:
+                        max_ch_poly = cur
+
+        durs = [x[1] for x in notes_all]
+        midis = [x[2] for x in notes_all]
+        vels = [x[3] for x in notes_all]
+        per_channel[cid] = {
+            "name": ch.get("name", cid),
+            "role": ch.get("role", "unknown"),
+            "preset": ch.get("preset", ""),
+            "note_count": len(notes_all),
+            "bars": total_bars,
+            "notes_per_bar": round(len(notes_all) / total_bars, 2) if total_bars else 0.0,
+            "midi_min": min(midis) if midis else 0,
+            "midi_max": max(midis) if midis else 0,
+            "dur_min": round(min(durs), 3) if durs else 0.0,
+            "dur_avg": round(sum(durs) / len(durs), 3) if durs else 0.0,
+            "dur_max": round(max(durs), 3) if durs else 0.0,
+            "dur_le_025": sum(1 for d in durs if d <= 0.25),
+            "dur_025_100": sum(1 for d in durs if 0.25 < d <= 1.0),
+            "dur_gt_100": sum(1 for d in durs if d > 1.0),
+            "max_poly": max_ch_poly,
+            "vel_avg": round(sum(vels) / len(vels), 1) if vels else 0.0,
+        }
+
+    # Cross-channel simultaneous polyphony & velocity sum across lead+arp channels
+    lead_cids = ("ch_lead1", "ch_lead2", "ch_lead3", "ch_arp")
+    for pat in proj.get("patterns", []):
+        ev_all: list[tuple[float, int, int]] = []
+        for tr in pat.get("tracks", []):
+            if tr.get("channel_id") not in lead_cids:
+                continue
+            for n in tr.get("notes", []):
+                sb = float(n.get("start_beat", 0.0))
+                db = float(n.get("duration_beat", 0.25))
+                v = int(n.get("velocity", 80))
+                ev_all.append((sb, 1, v))
+                ev_all.append((sb + db, -1, -v))
+        if not ev_all:
+            continue
+        ev_all.sort(key=lambda x: (x[0], x[1]))
+        cur_v = cur_vel = 0
+        for _, dv, dvel in ev_all:
+            cur_v += dv
+            cur_vel += dvel
+            if cur_v > max_sim_voices:
+                max_sim_voices = cur_v
+            if cur_vel > max_sim_vel_sum:
+                max_sim_vel_sum = cur_vel
+
+    return {
+        "channels": per_channel,
+        "max_simultaneous_voices": max_sim_voices,
+        "max_simultaneous_vel_sum": max_sim_vel_sum,
+    }
+
+
+def compute_piano_summary(proj: dict[str, Any]) -> dict[str, Any]:
+    """Summarize piano appearance bar ranges and note/rhythm characteristics."""
+    pat_map = {p.get("id"): p for p in proj.get("patterns", [])}
+    sections: list[dict[str, Any]] = []
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pid = cl.get("pattern_id")
+        pat = pat_map.get(pid)
+        if not pat:
+            continue
+        has_piano = any(tr.get("channel_id") == "ch_piano" and tr.get("notes") for tr in pat.get("tracks", []))
+        if not has_piano:
+            continue
+        start_bar = int(cl.get("start_bar", 1))
+        length_bars = int(pat.get("length_bars", 8)) * int(cl.get("repeat", 1))
+        end_bar = start_bar + length_bars - 1
+        note_count = sum(len(tr.get("notes", [])) for tr in pat.get("tracks", []) if tr.get("channel_id") == "ch_piano")
+        sections.append({
+            "pattern_id": pid,
+            "start_bar": start_bar,
+            "end_bar": end_bar,
+            "bars": length_bars,
+            "notes": note_count * int(cl.get("repeat", 1)),
+        })
+    return {
+        "sections": sections,
+        "section_str": ", ".join(f"{s['pattern_id']} (bars {s['start_bar']}-{s['end_bar']}, {s['notes']} notes)" for s in sections) or "none",
+        "in_outro": any(s["end_bar"] >= 97 for s in sections),
     }
 
 
@@ -634,6 +1140,8 @@ def run_generator(
         check=True,
     )
 
+    snare_check = detect_and_fix_break_single_snares(project_data, fix=False)
+    meta_info = project_data.get("meta", {})
     report_meta = {
         "generation_mode": source_mode,
         "fallback_reason": fallback_reason,
@@ -645,7 +1153,15 @@ def run_generator(
         "manifest_metrics": compute_manifest_metrics(project_data),
         "key_check": check_key_consistency(project_data),
         "drum_roles": compute_drum_role_stats(project_data),
-        "lead_reverb_setting": "ch_lead1/ch_lead2: Fruity Reeverb 2 OFF (Dry, Delay 3 only on ch_lead1)",
+        "lead_role_metrics": compute_lead_role_metrics(project_data),
+        "piano_summary": compute_piano_summary(project_data),
+        "break_single_snare_count": snare_check["count"],
+        "break_single_snare_details": snare_check["details"],
+        "main_lead_timbre": meta_info.get("main_lead_timbre", "synth"),
+        "main_lead_preset": meta_info.get("main_lead_preset", "Sytrus_Lead_FatSaw.fst"),
+        "main_lead_timbre_reason": meta_info.get("main_lead_timbre_reason", ""),
+        "kick_change_summary": "ch_kick_dsp: FPC_Kit.fst(C2重複) -> FPC_Drums.fst(FPC 1 Kick.wav @ B4, vel=127, EQ2+Comp)",
+        "lead_reverb_setting": "ch_lead1/ch_lead2: Fruity Reeverb 2 OFF (Dry, Delay 3 only on ch_lead1 synth)",
     }
     report_meta.update(manifest_trace)
     return flp_path, report_meta, json_path

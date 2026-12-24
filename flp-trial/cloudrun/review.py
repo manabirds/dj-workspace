@@ -53,8 +53,10 @@ def build_report_md(
     ch_ok = len(channels) == int(stats.get("channels", 0))
     kc = rm.get("key_check", {})
     key_ok = bool(kc.get("pass", True))
-    if not bpm_ok or not ch_ok or not key_ok:
-        status = "FAIL (meta/FLP不一致)"
+    snare_ok = rm.get("break_single_snare_count", 0) == 0
+    piano_ok = not bool(rm.get("piano_summary", {}).get("in_outro", False))
+    if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok:
+        status = "FAIL (meta/FLP不一致または品質基準違反)"
 
     key_str = f"key={kc.get('key', meta.get('key', '?'))} (in_scale={kc.get('in_scale_pct', 'n/a')}%, sub_root={kc.get('sub_has_root', 'n/a')}, {'PASS' if key_ok else 'FAIL'})"
 
@@ -116,6 +118,34 @@ def build_report_md(
         lines.append("### Warnings")
         for w in validation["warnings"]:
             lines.append(f"- {w}")
+
+    lrm = rm.get("lead_role_metrics", {})
+    lrm_channels = lrm.get("channels", {})
+    piano_sum = rm.get("piano_summary", {})
+    snare_cnt = rm.get("break_single_snare_count", "n/a")
+    lines.extend([
+        "",
+        "## リード役割分離 & 配置検証",
+        f"- **Main Lead 音色選択**: `{rm.get('main_lead_timbre', 'n/a')}` (`{rm.get('main_lead_preset', 'n/a')}`)",
+        f"- **音色選択理由**: {rm.get('main_lead_timbre_reason', 'n/a')}",
+        f"- **リード+Arp 同時発音最大**: {lrm.get('max_simultaneous_voices', 'n/a')} voices / 同時velocity合計最大: {lrm.get('max_simultaneous_vel_sum', 'n/a')}",
+        f"- **ピアノ出現区間**: {piano_sum.get('section_str', 'n/a')} (Outro混入={piano_sum.get('in_outro', 'n/a')})",
+        f"- **ブレイク時単発スネア検出**: {snare_cnt}件 ({'PASS' if snare_cnt == 0 else 'FAIL'})",
+        f"- **Kick 音色変更**: {rm.get('kick_change_summary', 'n/a')}",
+    ])
+    if lrm_channels:
+        lines.extend([
+            "",
+            "| Channel | Role | Preset | Notes | Notes/Bar | MIDI Range | Dur (min/avg/max) | Dur Dist (<=0.25 / 0.25-1.0 / >1.0) | Max Poly |",
+            "| :--- | :--- | :--- | ---: | ---: | :--- | :--- | :--- | ---: |",
+        ])
+        for cid, info in lrm_channels.items():
+            dur_str = f"{info['dur_min']}/{info['dur_avg']}/{info['dur_max']}"
+            dist_str = f"{info['dur_le_025']} / {info['dur_025_100']} / {info['dur_gt_100']}"
+            rng_str = f"{info['midi_min']}-{info['midi_max']}" if info['note_count'] else "-"
+            lines.append(
+                f"| `{cid}` ({info['name']}) | {info['role']} | `{info['preset']}` | {info['note_count']} | {info['notes_per_bar']} | {rng_str} | {dur_str} | {dist_str} | {info['max_poly']} |"
+            )
 
     lines.extend([
         "",
