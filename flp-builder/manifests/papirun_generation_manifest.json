@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.55.0",
+  "version": "0.56.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1133,6 +1133,23 @@
       "description": "ドミナントペダルの配置（ブレイク終盤〜ドロップ前）＋Am-G-F-E終止の一変数比較（合意寄り）。ペダルポイント自体・相対長調リフレームは既出のため二重適用せず、配置と終止進行の比較設計のみ記録",
       "test_method": "現行終止A vs ドミナントペダル配置＋Am-G-F-E終止Bを一変数比較",
       "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-23_1245",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_23_d": {
+    "supersaw_plus1oct_layer_stereo_width_mono_check": {
+      "description": "Supersaw補足（シンセパラメーター学習レーン）: +1octレイヤー-6dBとステレオ幅60-80%のモノラル中抜け確認。既存supersaw core/wide・detune centsと重なる部分は二重適用せず、デチューン25-30の単位（%かcentsか）は既存単位差メモと同件のため新規追加しない",
+      "test_method": "シンセ学習で+1octレイヤー有無／ステレオ幅60-80%を一変数比較しモノラル中抜けを確認",
+      "evidence_status": "trial_candidate",
+      "sources": "gemini_dtm_knowledge_2026-12-23_1245",
+      "profile": "classic_trance",
+      "lane": "synth_parameter_learning"
+    },
+    "arp_two_long_notes_position_s_curve_filter": {
+      "description": "arp「2音長ルール」位置分け＋16小節S字フィルター（単独主張）: 1小節に1-2音だけ1/8-1/4へ伸ばす位置の機能分け、16小節S字カーブ＋ドロップ時75-80%戻し。velocity→cutoff・ゲート長は既出のため二重適用しない",
+      "test_method": "長音位置のみ／S字カーブのみを基準と一変数比較",
+      "evidence_status": "single_claim",
       "sources": "gemini_dtm_knowledge_2026-12-23_1245",
       "profile": "classic_trance"
     }
