@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.58.0",
+  "version": "0.59.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1198,6 +1198,29 @@
       "test_method": "7step基準A vs 3step／5step周期Bを一変数比較",
       "evidence_status": "consensus_leaning",
       "sources": "web_research_2026-12-24_1855 crystalkarat/creatorzplus",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_24_e": {
+    "reverb_send_pre_eq_predelay_tempo_sync": {
+      "description": "リバーブセンド前段EQ（HPF約600Hz/LPF約10kHz）＋Pre-delayテンポ同期（原則は合意寄り、数値は単独主張寄り・確定値にしない）。ダックドリバーブのサイドチェイン数値はclassic枠外。既存reverb_send_pre_eqと重なる部分は二重適用せず、数値とテンポ同期の比較設計のみ記録",
+      "test_method": "現行前段EQ A vs HPF600/LPF10k＋Pre-delayテンポ同期Bを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "gemini_dtm_knowledge_2026-12-24_2148",
+      "profile": "classic_trance"
+    },
+    "riser_peak_bar_shift_body_reverse_reverb_tail": {
+      "description": "ライザー新規分のみ: ピーク小節ずらし、トーナル層の最終2小節+1oct、ノイズ層-12〜-15dB、Body層のみ反転リバーブテイル、インパクト3層の帯域・減衰数値。3層分離・ドロップ直前ギャップは既出（v0.51.0）のため二重適用しない。トランジションバスのサイドチェインは別枠",
+      "test_method": "ピーク位置のみ／反転テイルのみを基準と一変数比較",
+      "evidence_status": "trial_candidate",
+      "sources": "gemini_dtm_knowledge_2026-12-24_2148",
+      "profile": "classic_trance"
+    },
+    "intro_outro_element_steps_predrop_silence_reprise_chord_swap": {
+      "description": "構成新規分のみ: イントロ/アウトロ32-64小節の8小節単位の要素増減、メインドロップ32-64小節、ドロップ直前1-2拍の静寂、リプライズのコード差し替え。16/32構成・2回目ドロップ変奏・32小節3フェーズは既出のため二重適用しない。全面サイドチェインは別枠",
+      "test_method": "要素増減の刻みのみ／直前静寂のみを基準と一変数比較",
+      "evidence_status": "trial_candidate",
+      "sources": "gemini_dtm_knowledge_2026-12-24_2148",
       "profile": "classic_trance"
     }
   }
