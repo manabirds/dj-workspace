@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.63.0",
+  "version": "0.64.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1293,6 +1293,16 @@
     "hat16_micro_modulation_sample_alternate": {
       "evidence_status": "consensus_leaning",
       "description": "16分ハット-1〜-2dB・微細変調・サンプル交互。原則合意寄り、数値は単独主張寄りで固定値にしない。"
+    }
+  },
+  "trial_candidates_2026_12_25_2128": {
+    "acid303_nonrolling_bass_sub_separation": {
+      "evidence_status": "consensus_leaning",
+      "description": "Acid 303系非ローリングベース＋サブ層分離の原則分のみ。150Hz目安は単独主張寄りのため固定値にしない。"
+    },
+    "pad_hpf_section_release_ms": {
+      "evidence_status": "consensus_leaning",
+      "description": "パッドの展開連動HPF（ブレイク時開放）＋M/Sの原則分のみ。具体数値は単独主張寄りのため比較範囲として扱う。"
     }
   }
 }
