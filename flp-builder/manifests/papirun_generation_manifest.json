@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.59.0",
+  "version": "0.61.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1222,6 +1222,49 @@
       "evidence_status": "trial_candidate",
       "sources": "gemini_dtm_knowledge_2026-12-24_2148",
       "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_25_web": {
+    "fm_pluck_modulator_shorter_envelope": {
+      "description": "FMプラックのモジュレーター短エンベロープ（シンセ学習レーン）: モジュレーター側をキャリア側より短くする原則は合意寄り。Decay120ms/450ms・3-4倍の数値は単独主張のため確定値にしない",
+      "test_method": "シンセ学習でモジュレーターDecayのみを一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-25_0355",
+      "profile": "classic_trance",
+      "lane": "synth_parameter_learning"
+    },
+    "lead_two_stage_compression": {
+      "description": "リード2段圧縮: ピーク処理とレベル均しを分ける原則は合意寄り。Ratio/Attack/Release/GR数値は出典間で不一致のため確定値にしない。サイドチェインは含めない",
+      "test_method": "1段圧縮A vs 2段圧縮Bをレベルマッチで一変数比較",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-25_0355",
+      "profile": "classic_trance"
+    },
+    "four_plus_four_question_answer_terminal_tone": {
+      "description": "4+4小節の問い・答え終止音: 前半を不安定な音度、後半を同じ出だしから主音へ閉じる。モチーフ終端変更は既出のため二重適用せず、終止音の役割分担のみ記録",
+      "test_method": "終止音のみ変えた一変数比較（出だし固定）",
+      "evidence_status": "consensus_leaning",
+      "sources": "web_research_2026-12-25_0355",
+      "profile": "classic_trance"
+    }
+  },
+  "trial_candidates_2026_12_25_1232": {
+    "supersaw_7voice_asymmetric_blend": {
+      "evidence_status": "consensus_leaning",
+      "lane": "synth_learning",
+      "description": "7ボイス非対称Supersaw＋センター/外側Blend。シンセ学習側で測定し、楽曲レビューと混ぜない。"
+    },
+    "pad_sub_register_separation_9th": {
+      "evidence_status": "consensus_leaning",
+      "description": "パッドA3-C5／サブ<200Hzの住み分け＋9th付加。既存pad候補と重なる分は二重適用しない。"
+    },
+    "borrowed_V_reserve_relative_major": {
+      "evidence_status": "single_claim",
+      "description": "借用Vを1回温存し、関係長調リフレームと比較する一変数試験。"
+    },
+    "glide_vibrato_numeric_expansion": {
+      "evidence_status": "single_claim",
+      "description": "Glide 30ms→120ms展開＋遅延ビブラート具体数値。グライド/ビブラート自体は既出のため数値比較のみ。"
     }
   }
 }
