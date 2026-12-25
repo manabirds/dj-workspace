@@ -59,12 +59,32 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
         self.assertEqual(snare_check["count"], 0, f"Single snare found: {snare_check['details']}")
 
         kick_ch = next(c for c in proj["channels"] if c["id"] == "ch_kick_dsp")
-        self.assertEqual(kick_ch["preset"], "FPC_Drums.fst")
+        self.assertTrue(
+            kick_ch.get("preset") == "FPC_Drums.fst" or "909 Kick.wav" in str(kick_ch.get("sample_path", "")),
+            f"Unexpected kick channel config: {kick_ch}",
+        )
         metrics = main.compute_manifest_metrics(proj)
         self.assertTrue(metrics["kick_ok"])
         self.assertTrue(metrics["mid_ok"])
         self.assertTrue(metrics["sub_ok"])
         self.assertTrue(metrics["arp_ok"])
+
+    def test_drop_transition_piano_separation_and_call_response(self) -> None:
+        for idx, seed in [(1, 213301), (2, 213302), (3, 213303)]:
+            proj, _, _ = main.generate_track_json_with_gemini(idx, self.base_project, seed=seed, manifest_data=self.manifest_data)
+            ov = main.compute_piano_overlap_metrics(proj)
+            self.assertEqual(ov["simultaneous_bars_count"], 0, f"take {idx} piano overlap: {ov}")
+
+            cr = main.compute_lead_call_response_metrics(proj)
+            self.assertLess(cr["sub_overlap_time_pct"], 50.0, f"take {idx} sub lead time overlap: {cr}")
+            self.assertLess(cr["sub_overlap_note_pct"], 50.0, f"take {idx} sub lead note overlap: {cr}")
+            self.assertGreater(cr["sub_lead_notes"], 0)
+            self.assertGreater(cr["main_lead_notes"], 0)
+
+            dt = main.compute_drop_transition_metrics(proj)
+            self.assertTrue(dt["pass"], f"take {idx} drop transition failed: {dt}")
+            self.assertEqual(dt["buildup_tail_2beat_notes"], 0, f"take {idx} buildup tail not silent: {dt}")
+            self.assertTrue(proj["meta"].get("pad_chord_names"))
 
     def test_end_to_end_flp_and_report(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -84,6 +104,10 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
             self.assertIn("リード役割分離 & 配置検証", md)
             self.assertIn("ブレイク時単発スネア検出", md)
             self.assertIn("0件 (PASS)", md)
+            self.assertIn("ドロップ演出 & ピアノ分離 & 掛け合い検証", md)
+            self.assertIn("Main Piano / Break Piano 同時発音区間", md)
+            self.assertIn("Sub Lead (ch_lead2) と Main Lead (ch_lead1) の重複割合", md)
+            self.assertIn("パッドのコード進行 (実コード列)", md)
 
 
 if __name__ == "__main__":

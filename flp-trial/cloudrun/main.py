@@ -574,6 +574,22 @@ def select_lead_motif_style(
     return ms, f"selected via contour={contour or 'auto'}, take_idx={take_idx} -> {chosen_id}"
 
 
+def _format_chord_progression(target_key: str, prog_degrees: list[int]) -> str:
+    """Format prog_degrees into concrete chord names for the given key (e.g. Am7 - Fmaj7 - ...)."""
+    is_minor = target_key.endswith("m")
+    root_name = target_key[:-1] if is_minor else target_key
+    root_pc = NOTE_NAMES.index(root_name) if root_name in NOTE_NAMES else 9
+    intervals = [0, 2, 3, 5, 7, 8, 10] if is_minor else [0, 2, 4, 5, 7, 9, 11]
+    qualities = ["m7", "m7b5", "maj7", "m7", "m7", "maj7", "7"] if is_minor else ["maj7", "m7", "m7", "maj7", "7", "m7", "m7b5"]
+    chords: list[str] = []
+    for d in prog_degrees[:8]:
+        pc = (root_pc + intervals[d % 7]) % 12
+        chords.append(f"{NOTE_NAMES[pc]}{qualities[d % 7]}")
+    if len(chords) == 8:
+        return f"{' - '.join(chords[:4])} | {' - '.join(chords[4:])}"
+    return " - ".join(chords)
+
+
 def _build_pad_patterns(
     scale_pcs: set[int],
     root_pc: int,
@@ -929,7 +945,16 @@ def _build_arrangement_from_plan(
                 pass
         elif skind == "buildup":
             offset = 8 if sbars == 8 else 0
-            _add_clip(_get_sized_pattern("pat_drm_bld", sbars, offset_bars=offset), 1, sbar)
+            bld_drm_id = _get_sized_pattern("pat_drm_bld", sbars, offset_bars=offset)
+            # Clear last 2 beats of buildup drum pattern so Drop 1 kick/bass return hits hard
+            if bld_drm_id in pat_map:
+                tail_cutoff = (sbars - 1) * 4.0 + 2.0
+                for tr in pat_map[bld_drm_id].get("tracks", []):
+                    tr["notes"] = [
+                        n for n in tr.get("notes", [])
+                        if float(n.get("start_beat", 0.0)) < tail_cutoff - 1e-6
+                    ]
+            _add_clip(bld_drm_id, 1, sbar)
         elif skind == "drop1":
             _add_clip(_get_sized_pattern("pat_drm_drp1", sbars), 1, sbar)
             _add_clip(_get_sized_pattern("pat_sub_am", sbars), 2, sbar)
@@ -983,7 +1008,20 @@ def _build_arrangement_from_plan(
         if sname in lead_secs:
             if skind == "buildup":
                 offset = 8 if sbars == 8 else 0
-                _add_clip(_get_sized_pattern("pat_lead_swl", sbars, offset_bars=offset), 7, sbar)
+                swl_id = _get_sized_pattern("pat_lead_swl", sbars, offset_bars=offset)
+                # Buildup keeps only sparse Sub Lead preview (no Main Lead) and leaves last 2 beats silent
+                if swl_id in pat_map:
+                    tail_cutoff = (sbars - 1) * 4.0 + 2.0
+                    for tr in pat_map[swl_id].get("tracks", []):
+                        cid_swl = str(tr.get("channel_id", ""))
+                        if cid_swl in ("ch_lead1", "ch_lead3"):
+                            tr["notes"] = []
+                        else:
+                            tr["notes"] = [
+                                n for n in tr.get("notes", [])
+                                if float(n.get("start_beat", 0.0)) < tail_cutoff - 1e-6
+                            ]
+                _add_clip(swl_id, 7, sbar)
             elif skind == "drop1":
                 _add_clip(_get_sized_pattern("pat_lead_drp1", sbars), 7, sbar)
             elif skind == "drop2":
@@ -1046,6 +1084,7 @@ def apply_variation_and_manifest(
     proj["meta"]["chord_progression_id"] = prog["id"]
     proj["meta"]["chord_progression_label"] = prog["label"]
     proj["meta"]["chord_progression_reason"] = prog_reason
+    proj["meta"]["pad_chord_names"] = _format_chord_progression(target_key, prog_degrees)
     proj["meta"]["rhythm_pattern_mode"] = rhythm_mode
     proj["meta"]["rhythm_pattern_label"] = rhythm_style["label"]
     proj["meta"]["rhythm_pattern_reason"] = rhythm_reason
@@ -1061,9 +1100,11 @@ def apply_variation_and_manifest(
     for ch in proj.get("channels", []):
         cid = ch.get("id", "")
         if cid == "ch_kick_dsp":
-            # Use dedicated Sampler kick (FPC_Drums.fst -> FPC 1 Kick.wav) instead of duplicating FPC_Kit.fst
-            ch["name"] = "DSP Kick 138 (Sub-Punch)"
-            ch["preset"] = "FPC_Drums.fst"
+            # Use real FL Studio 2026 909 Kick.wav directly so no Missing sample dialog occurs
+            ch["name"] = "DSP Kick 138 (909 Kick)"
+            ch.pop("preset", None)
+            ch.pop("sample_id", None)
+            ch["sample_path"] = r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Packs\Drums\Kicks\909 Kick.wav"
             ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Compressor"]
             ch.pop("sample_id", None)
         elif cid == "ch_lead1":
@@ -1108,14 +1149,15 @@ def apply_variation_and_manifest(
 
         # First pass: transform non-lead/non-drum or drum tracks
         main_lead_onsets: list[float] = []
+        main_lead_intervals: list[tuple[float, float]] = []
         for tr in pat.get("tracks", []):
             cid = str(tr.get("channel_id", ""))
             if cid in ("ch_piano", "ch_pad"):
                 continue
             if cid == "ch_kick_dsp":
-                # B4 (MIDI 59, -1 semitone on FPC_Drums.fst Sampler) for thick sub-punch + velocity 127
+                # C4 (MIDI 60, root pitch on Sampler) for 909 Kick.wav + velocity 127
                 for n in tr.get("notes", []):
-                    n["pitch"] = "B4"
+                    n["pitch"] = "C4"
                     n["velocity"] = 127
                 continue
             if cid == "ch_drums":
@@ -1150,6 +1192,11 @@ def apply_variation_and_manifest(
                 if cid == "ch_arp" and arp_density < 0.99 and rng.random() > arp_density and (idx % 4 != 0):
                     continue
                 if cid == "ch_lead1":
+                    # Call-and-response framing: Main Lead plays in beats [0, 10) of each 4-bar phrase,
+                    # leaving beats [10, 16) open for Sub Lead response.
+                    beat_in_block = sb_val % 16.0
+                    if beat_in_block >= 10.0 - 1e-6:
+                        continue
                     # Motif-specific breathing space & phrasing
                     if motif_id == "arch_phrase_gap" and (bar_in_pat % 4 == 3) and beat_in_bar >= 2.0:
                         continue
@@ -1162,12 +1209,19 @@ def apply_variation_and_manifest(
                     if lead_gate_density < 0.99 and rng.random() > lead_gate_density and (idx % 4 == 2):
                         continue
                 elif cid == "ch_lead2":
-                    # Counter-line: sparser than Main Lead
-                    if idx % 2 == 1 and rng.random() > 0.65:
+                    # Response slot: in drop patterns, keep only notes in Main Lead's rest window [10, 16) per 4-bar block
+                    if not pid.startswith("pat_lead_swl"):
+                        beat_in_block = sb_val % 16.0
+                        if beat_in_block < 10.0 - 1e-6 or beat_in_block >= 15.75:
+                            continue
+                    elif idx % 2 == 1 and rng.random() > 0.65:
                         continue
                 elif cid == "ch_lead3":
-                    # High accent only in Drop 2 climax, sparse phrase peaks
-                    if not pid.startswith("pat_lead_drp2") or (idx % 8 != 0):
+                    # High accent only in Drop 2 climax, placed in phrase-end response window [13.5, 15.75) without overlapping Main Lead
+                    if not pid.startswith("pat_lead_drp2"):
+                        continue
+                    beat_in_block = sb_val % 16.0
+                    if beat_in_block < 13.5 - 1e-6 or beat_in_block >= 15.75 or (idx % 2 == 1):
                         continue
 
                 if "pitch" in note:
@@ -1272,22 +1326,69 @@ def apply_variation_and_manifest(
             if role_spec:
                 new_notes = _enforce_monophonic_channel(new_notes, role_spec["max_dur"], pat_len_beats)
                 if cid == "ch_lead1":
+                    # Clip Main Lead notes so they never cross into the [10, 16) response window
+                    clipped_main: list[dict[str, Any]] = []
+                    for n in new_notes:
+                        sb = float(n["start_beat"])
+                        db = float(n["duration_beat"])
+                        block_end_call = (sb // 16.0) * 16.0 + 10.0
+                        if sb < block_end_call - 0.05:
+                            if sb + db > block_end_call - 0.02:
+                                n["duration_beat"] = round(max(0.125, block_end_call - 0.02 - sb), 3)
+                            clipped_main.append(n)
+                    new_notes = clipped_main
                     main_lead_onsets = [float(n["start_beat"]) for n in new_notes]
-                elif cid == "ch_lead2" and main_lead_onsets:
-                    # Place Sub Lead as a true counter-line in Main Lead's spaces (offset +0.5 beat if colliding)
+                    main_lead_intervals = [
+                        (float(n["start_beat"]), float(n["start_beat"]) + float(n["duration_beat"]))
+                        for n in new_notes
+                    ]
+                elif cid == "ch_lead2" and main_lead_intervals:
+                    # Keep only Sub Lead notes that do NOT overlap any Main Lead [start, end] interval
+                    def _overlaps_main(s: float, e: float) -> bool:
+                        return any(s < me - 1e-4 and e > ms + 1e-4 for ms, me in main_lead_intervals)
+
                     counter_notes: list[dict[str, Any]] = []
                     for n in new_notes:
                         sb = float(n["start_beat"])
-                        if any(abs(sb - mo) < 0.24 for mo in main_lead_onsets):
-                            cand = round(sb + 0.5, 3)
-                            if cand + 0.25 <= pat_len_beats and all(abs(cand - mo) >= 0.24 for mo in main_lead_onsets):
-                                n["start_beat"] = cand
-                                counter_notes.append(n)
-                        else:
+                        db = float(n["duration_beat"])
+                        if not _overlaps_main(sb, sb + db):
                             counter_notes.append(n)
-                    # Keep ~2-4 notes/bar so Sub Lead supports without crowding Main Lead
-                    counter_notes = [n for k, n in enumerate(counter_notes) if k % 2 == 0]
+                    # Ensure at least 2 response notes per 4-bar phrase if original pattern had sparse tail notes
+                    num_blocks = max(1, int(pat_len_beats // 16.0))
+                    for b_idx in range(num_blocks):
+                        b_start = b_idx * 16.0
+                        in_block = [n for n in counter_notes if b_start + 10.0 <= float(n["start_beat"]) < b_start + 16.0]
+                        if len(in_block) < 2:
+                            prog_slot = int((b_start + 10.0) // 8.0) % len(prog_degrees)
+                            d_idx = prog_degrees[prog_slot]
+                            resp_pitches = [
+                                _clamp_to_register(_pc_to_midi(deg[(d_idx + 2) % 7], 4), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
+                                _clamp_to_register(_pc_to_midi(deg[d_idx], 4), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
+                                _clamp_to_register(_pc_to_midi(deg[(d_idx + 4) % 7], 4), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
+                            ]
+                            for off, pm in zip((10.5, 12.0, 14.0), resp_pitches):
+                                cand_s = round(b_start + off, 3)
+                                cand_d = 0.75
+                                if cand_s + cand_d <= pat_len_beats and not _overlaps_main(cand_s, cand_s + cand_d):
+                                    if all(abs(cand_s - float(x["start_beat"])) >= 0.4 for x in counter_notes):
+                                        counter_notes.append({
+                                            "pitch": midi_to_pitch(pm),
+                                            "start_beat": cand_s,
+                                            "duration_beat": cand_d,
+                                            "velocity": 76,
+                                        })
                     new_notes = _enforce_monophonic_channel(counter_notes, role_spec["max_dur"], pat_len_beats)
+                elif cid == "ch_lead3" and main_lead_intervals:
+                    # Ensure Lead Accent never overlaps Main Lead intervals
+                    accent_notes = [
+                        n for n in new_notes
+                        if not any(
+                            float(n["start_beat"]) < me - 1e-4
+                            and float(n["start_beat"]) + float(n["duration_beat"]) > ms + 1e-4
+                            for ms, me in main_lead_intervals
+                        )
+                    ]
+                    new_notes = _enforce_monophonic_channel(accent_notes, role_spec["max_dur"], pat_len_beats)
             tr["notes"] = new_notes
 
         # Cross-channel simultaneous velocity sum cap across lead+arp channels (<= 240)
@@ -1309,6 +1410,36 @@ def apply_variation_and_manifest(
     # Apply rhythm pattern style to ch_drums, then remove any isolated single-snare hits in break/sparse bars
     _apply_rhythm_style(proj, rhythm_mode, rng)
     detect_and_fix_break_single_snares(proj, fix=True)
+
+    # Guard: guarantee 0 overlapping bars between ch_piano (Break & Build Piano) and ch_lead1 (Main Lead)
+    pat_map_guard = {p.get("id"): p for p in proj.get("patterns", [])}
+    piano_active_bars: set[int] = set()
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pat = pat_map_guard.get(cl.get("pattern_id"))
+        if not pat:
+            continue
+        s_bar = int(cl.get("start_bar", 1))
+        len_b = int(pat.get("length_bars", 4))
+        rep = max(1, int(cl.get("repeat", 1)))
+        for tr in pat.get("tracks", []):
+            if tr.get("channel_id") == "ch_piano" and tr.get("notes"):
+                for r in range(rep):
+                    for n in tr["notes"]:
+                        b_off = int(float(n.get("start_beat", 0.0)) // 4.0)
+                        piano_active_bars.add(s_bar + r * len_b + b_off)
+    if piano_active_bars:
+        for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+            pat = pat_map_guard.get(cl.get("pattern_id"))
+            if not pat:
+                continue
+            s_bar = int(cl.get("start_bar", 1))
+            for tr in pat.get("tracks", []):
+                if tr.get("channel_id") == "ch_lead1" and tr.get("notes"):
+                    tr["notes"] = [
+                        n for n in tr["notes"]
+                        if (s_bar + int(float(n.get("start_beat", 0.0)) // 4.0)) not in piano_active_bars
+                    ]
+
     return proj
 
 
@@ -1549,6 +1680,157 @@ def compute_piano_summary(proj: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _expand_timeline_notes(proj: dict[str, Any]) -> dict[str, list[tuple[float, float]]]:
+    """Expand arrangement pattern_clips into absolute [start_beat, end_beat) intervals (0-indexed beats) per channel."""
+    pat_map = {p.get("id"): p for p in proj.get("patterns", [])}
+    out: dict[str, list[tuple[float, float]]] = {}
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pat = pat_map.get(cl.get("pattern_id"))
+        if not pat:
+            continue
+        start_bar = int(cl.get("start_bar", 1))
+        pat_bars = int(pat.get("length_bars", 4))
+        rep = max(1, int(cl.get("repeat", 1)))
+        for r in range(rep):
+            base_beat = (start_bar - 1 + r * pat_bars) * 4.0
+            for tr in pat.get("tracks", []):
+                cid = str(tr.get("channel_id", ""))
+                if not cid:
+                    continue
+                bucket = out.setdefault(cid, [])
+                for n in tr.get("notes", []):
+                    sb = base_beat + float(n.get("start_beat", 0.0))
+                    db = max(0.05, float(n.get("duration_beat", 0.25)))
+                    bucket.append((sb, sb + db))
+    return out
+
+
+def compute_piano_overlap_metrics(proj: dict[str, Any]) -> dict[str, Any]:
+    """Compute bar-level overlap between ch_piano (Break & Build Piano) and ch_lead1 (Main Lead)."""
+    tl = _expand_timeline_notes(proj)
+    piano_bars = sorted({int(s // 4.0) + 1 for s, _ in tl.get("ch_piano", [])})
+    main_bars = sorted({int(s // 4.0) + 1 for s, _ in tl.get("ch_lead1", [])})
+    overlap_bars = sorted(set(piano_bars) & set(main_bars))
+    timbre = proj.get("meta", {}).get("main_lead_timbre", "synth")
+    return {
+        "main_lead_timbre": timbre,
+        "piano_bars_count": len(piano_bars),
+        "main_lead_bars_count": len(main_bars),
+        "simultaneous_bars_count": len(overlap_bars),
+        "simultaneous_bars": overlap_bars,
+        "pass": len(overlap_bars) == 0,
+    }
+
+
+def compute_lead_call_response_metrics(proj: dict[str, Any]) -> dict[str, Any]:
+    """Measure time-based and note-based overlap of Sub Lead (ch_lead2) and Lead Accent (ch_lead3) against Main Lead (ch_lead1)."""
+    tl = _expand_timeline_notes(proj)
+    main_iv = sorted(tl.get("ch_lead1", []))
+    sub_iv = sorted(tl.get("ch_lead2", []))
+    acc_iv = sorted(tl.get("ch_lead3", []))
+
+    def _overlap_stats(target_iv: list[tuple[float, float]]) -> tuple[float, float, int, int]:
+        if not target_iv:
+            return 0.0, 0.0, 0, 0
+        total_dur = sum(e - s for s, e in target_iv)
+        overlap_dur = 0.0
+        overlap_notes = 0
+        for s, e in target_iv:
+            note_ov = 0.0
+            for ms, me in main_iv:
+                if me <= s:
+                    continue
+                if ms >= e:
+                    break
+                ov = min(e, me) - max(s, ms)
+                if ov > 1e-4:
+                    note_ov += ov
+            if note_ov > 1e-4:
+                overlap_dur += min(e - s, note_ov)
+                overlap_notes += 1
+        time_pct = round((overlap_dur / total_dur) * 100.0, 2) if total_dur > 0 else 0.0
+        note_pct = round((overlap_notes / len(target_iv)) * 100.0, 2)
+        return time_pct, note_pct, overlap_notes, len(target_iv)
+
+    sub_time_pct, sub_note_pct, sub_ov_n, sub_tot_n = _overlap_stats(sub_iv)
+    acc_time_pct, acc_note_pct, acc_ov_n, acc_tot_n = _overlap_stats(acc_iv)
+    return {
+        "main_lead_notes": len(main_iv),
+        "sub_lead_notes": sub_tot_n,
+        "sub_overlap_notes": sub_ov_n,
+        "sub_overlap_time_pct": sub_time_pct,
+        "sub_overlap_note_pct": sub_note_pct,
+        "sub_pass": sub_time_pct < 50.0 and sub_note_pct < 50.0,
+        "accent_notes": acc_tot_n,
+        "accent_overlap_notes": acc_ov_n,
+        "accent_overlap_time_pct": acc_time_pct,
+        "accent_overlap_note_pct": acc_note_pct,
+    }
+
+
+def compute_drop_transition_metrics(proj: dict[str, Any]) -> dict[str, Any]:
+    """Compare Drop 1 head bar (and first 8 bars) against the preceding 8 bars (buildup)."""
+    plan = proj.get("meta", {}).get("arrangement_plan", {})
+    sections = plan.get("sections", [])
+    drop1_sec = next((s for s in sections if s.get("kind") == "drop1"), None)
+    drop_start_bar = int(drop1_sec.get("start_bar", 49)) if drop1_sec else 49
+
+    tl = _expand_timeline_notes(proj)
+    def _count_in_bars(cid: str, b_start: int, b_end: int) -> int:
+        lo = (b_start - 1) * 4.0
+        hi = b_end * 4.0
+        return sum(1 for s, _ in tl.get(cid, []) if lo - 1e-6 <= s < hi - 1e-6)
+
+    pre_start = max(1, drop_start_bar - 8)
+    pre_end = drop_start_bar - 1
+    pre_bars = max(1, pre_end - pre_start + 1)
+
+    pre_lead = _count_in_bars("ch_lead1", pre_start, pre_end)
+    drop_head_lead = _count_in_bars("ch_lead1", drop_start_bar, drop_start_bar)
+    drop8_lead = _count_in_bars("ch_lead1", drop_start_bar, drop_start_bar + 7)
+
+    pre_drum_total = _count_in_bars("ch_drums", pre_start, pre_end) + _count_in_bars("ch_kick_dsp", pre_start, pre_end)
+    drop_head_drum = _count_in_bars("ch_drums", drop_start_bar, drop_start_bar) + _count_in_bars("ch_kick_dsp", drop_start_bar, drop_start_bar)
+    pre_drum_avg = round(pre_drum_total / pre_bars, 2)
+
+    pre_kick_avg = round(_count_in_bars("ch_kick_dsp", pre_start, pre_end) / pre_bars, 2)
+    drop_head_kick = _count_in_bars("ch_kick_dsp", drop_start_bar, drop_start_bar)
+
+    # Check buildup tail silence (last 2 beats of bar drop_start_bar - 1 across drums/piano/lead)
+    tail_lo = (pre_end - 1) * 4.0 + 2.0
+    tail_hi = pre_end * 4.0
+    buildup_tail_notes = sum(
+        1 for cid in ("ch_drums", "ch_kick_dsp", "ch_piano", "ch_lead1", "ch_lead2")
+        for s, _ in tl.get(cid, [])
+        if tail_lo - 1e-6 <= s < tail_hi - 1e-6
+    )
+
+    changed_elements: list[str] = []
+    if pre_lead == 0 and drop_head_lead > 0:
+        changed_elements.append("main_lead_entry")
+    elif abs(drop_head_lead - (pre_lead / pre_bars)) >= 1.0:
+        changed_elements.append("main_lead_density")
+    if abs(drop_head_drum - pre_drum_avg) >= 2.0:
+        changed_elements.append("drum_note_count")
+    if pre_kick_avg < 1.0 and drop_head_kick >= 4:
+        changed_elements.append("kick_return")
+
+    return {
+        "drop_start_bar": drop_start_bar,
+        "pre_bars_range": f"{pre_start}-{pre_end}",
+        "pre_8bar_main_lead_notes": pre_lead,
+        "drop_head_main_lead_notes": drop_head_lead,
+        "drop_8bar_main_lead_notes": drop8_lead,
+        "pre_8bar_drum_avg_per_bar": pre_drum_avg,
+        "drop_head_drum_notes": drop_head_drum,
+        "pre_8bar_kick_avg_per_bar": pre_kick_avg,
+        "drop_head_kick_notes": drop_head_kick,
+        "buildup_tail_2beat_notes": buildup_tail_notes,
+        "changed_elements": changed_elements,
+        "pass": len(changed_elements) >= 1,
+    }
+
+
 def compute_note_diff(base_project: dict[str, Any], target_project: dict[str, Any]) -> dict[str, Any]:
     """Count actual note differences (pitch, start_beat, duration_beat) total and by channel."""
     def _by_channel(p: dict[str, Any]) -> dict[str, list[tuple[str, float, float]]]:
@@ -1761,6 +2043,10 @@ def run_generator(
         "drum_roles": compute_drum_role_stats(project_data),
         "lead_role_metrics": compute_lead_role_metrics(project_data),
         "piano_summary": compute_piano_summary(project_data),
+        "piano_overlap": compute_piano_overlap_metrics(project_data),
+        "lead_call_response": compute_lead_call_response_metrics(project_data),
+        "drop_transition": compute_drop_transition_metrics(project_data),
+        "pad_chord_names": meta_info.get("pad_chord_names", ""),
         "break_single_snare_count": snare_check["count"],
         "break_single_snare_details": snare_check["details"],
         "main_lead_timbre": meta_info.get("main_lead_timbre", "synth"),

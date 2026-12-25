@@ -55,9 +55,15 @@ def build_report_md(
     key_ok = bool(kc.get("pass", True))
     snare_ok = rm.get("break_single_snare_count", 0) == 0
     piano_ok = not bool(rm.get("piano_summary", {}).get("in_outro", False))
+    piano_ov = rm.get("piano_overlap", {})
+    piano_ov_ok = bool(piano_ov.get("pass", True)) if piano_ov else True
+    lead_cr = rm.get("lead_call_response", {})
+    lead_cr_ok = bool(lead_cr.get("sub_pass", True)) if lead_cr else True
+    drop_tr = rm.get("drop_transition", {})
+    drop_tr_ok = bool(drop_tr.get("pass", True)) if drop_tr else True
     div_check = rm.get("diversity_check", {})
     div_identical = bool(div_check.get("identical_to_previous") or div_check.get("identical_to_any"))
-    if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok:
+    if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
     elif div_identical:
         status = "WARN / FAIL (構成完全一致: 前曲と同一構成を検出)"
@@ -145,6 +151,48 @@ def build_report_md(
         f"- **ブレイク時単発スネア検出**: {snare_cnt}件 ({'PASS' if snare_cnt == 0 else 'FAIL'})",
         f"- **Kick 音色変更**: {rm.get('kick_change_summary', 'n/a')}",
     ])
+    if piano_ov or lead_cr or drop_tr:
+        lines.extend([
+            "",
+            "## ドロップ演出 & ピアノ分離 & 掛け合い検証",
+        ])
+        if piano_ov:
+            lines.append(
+                f"- **Main Piano / Break Piano 同時発音区間**: {piano_ov.get('simultaneous_bars_count', 'n/a')}小節 "
+                f"(Main={piano_ov.get('main_lead_bars_count', 0)}b / Break={piano_ov.get('piano_bars_count', 0)}b, "
+                f"{'PASS' if piano_ov.get('pass') else 'FAIL'})"
+            )
+        if lead_cr:
+            lines.append(
+                f"- **Sub Lead (ch_lead2) と Main Lead (ch_lead1) の重複割合**: "
+                f"時間ベース={lead_cr.get('sub_overlap_time_pct', 'n/a')}% / "
+                f"ノートベース={lead_cr.get('sub_overlap_note_pct', 'n/a')}% "
+                f"({lead_cr.get('sub_overlap_notes', 0)}/{lead_cr.get('sub_lead_notes', 0)} notes, "
+                f"< 50%: {'PASS' if lead_cr.get('sub_pass') else 'FAIL'})"
+            )
+            lines.append(
+                f"- **Lead Accent (ch_lead3) と Main Lead の重複割合**: "
+                f"時間ベース={lead_cr.get('accent_overlap_time_pct', 'n/a')}% "
+                f"({lead_cr.get('accent_overlap_notes', 0)}/{lead_cr.get('accent_notes', 0)} notes)"
+            )
+        if drop_tr:
+            lines.append(
+                f"- **ドロップ頭 (bar {drop_tr.get('drop_start_bar', '?')}) vs 直前8小節 (bars {drop_tr.get('pre_bars_range', '?')})**: "
+                f"変化要素={drop_tr.get('changed_elements', [])} ({'PASS' if drop_tr.get('pass') else 'FAIL'})"
+            )
+            lines.append(
+                f"  - Main Lead音数: 直前8小節={drop_tr.get('pre_8bar_main_lead_notes', 0)} -> "
+                f"ドロップ頭1小節={drop_tr.get('drop_head_main_lead_notes', 0)} (ドロップ前半8小節={drop_tr.get('drop_8bar_main_lead_notes', 0)})"
+            )
+            lines.append(
+                f"  - ドラム音数/小節: 直前8小節平均={drop_tr.get('pre_8bar_drum_avg_per_bar', 0)} -> "
+                f"ドロップ頭1小節={drop_tr.get('drop_head_drum_notes', 0)} "
+                f"(Kick: {drop_tr.get('pre_8bar_kick_avg_per_bar', 0)} -> {drop_tr.get('drop_head_kick_notes', 0)})"
+            )
+            lines.append(
+                f"  - ビルド終端空白 (bar {int(drop_tr.get('drop_start_bar', 49)) - 1} 後半2拍): "
+                f"{drop_tr.get('buildup_tail_2beat_notes', 'n/a')} notes"
+            )
     if lrm_channels:
         lines.extend([
             "",
@@ -174,6 +222,7 @@ def build_report_md(
         f"- **セクション順序・小節数**: {sec_summary}",
         f"- **区間割り当て**: piano={arr_plan.get('piano_sections', 'n/a')}, pad={arr_plan.get('pad_sections', 'n/a')}, lead={arr_plan.get('lead_sections', 'n/a')}",
         f"- **コード進行**: `{rm.get('chord_progression_id', meta.get('chord_progression_id', 'n/a'))}` ({rm.get('chord_progression_label', meta.get('chord_progression_label', 'n/a'))}) — {rm.get('chord_progression_reason', meta.get('chord_progression_reason', 'n/a'))}",
+        f"- **パッドのコード進行 (実コード列)**: `{rm.get('pad_chord_names', meta.get('pad_chord_names', 'n/a'))}`",
         f"- **リズム型**: `{rm.get('rhythm_pattern_mode', meta.get('rhythm_pattern_mode', 'n/a'))}` ({rm.get('rhythm_pattern_label', meta.get('rhythm_pattern_label', 'n/a'))}) — {rm.get('rhythm_pattern_reason', meta.get('rhythm_pattern_reason', 'n/a'))}",
         f"- **リードモチーフ型**: `{rm.get('lead_motif_style', meta.get('lead_motif_style', 'n/a'))}` — {rm.get('lead_motif_reason', meta.get('lead_motif_reason', 'n/a'))}",
         f"- **チャンネル別 active 小節数**: {ch_bars_str}",
