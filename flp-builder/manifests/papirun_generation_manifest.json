@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.61.0",
+  "version": "0.62.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1265,6 +1265,20 @@
     "glide_vibrato_numeric_expansion": {
       "evidence_status": "single_claim",
       "description": "Glide 30ms→120ms展開＋遅延ビブラート具体数値。グライド/ビブラート自体は既出のため数値比較のみ。"
+    }
+  },
+  "trial_candidates_2026_12_25_1546": {
+    "kick_harmonic_narrow_dip_sub_band": {
+      "evidence_status": "single_claim",
+      "description": "キック基音・第2倍音への狭帯域-1.5〜-2dBディップ＋サブ35Hz HPF／100-120Hz LPF。数値は単独主張寄りで固定値にしない。ベース7ms遅延は分離。"
+    },
+    "lowend_mono_fixed_100_150": {
+      "evidence_status": "consensus_leaning",
+      "description": "キック・ミッド含む100-150Hz以下モノラル固定。"
+    },
+    "buildup_stereo_converge_drop_release": {
+      "evidence_status": "consensus_leaning",
+      "description": "ビルドアップのステレオ幅収束→ドロップで解放＋空間系リセット。マスター-1〜-2dBは単独主張寄り。ダッキングは別枠。"
     }
   }
 }
