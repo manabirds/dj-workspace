@@ -49,3 +49,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# DJ Inbox Watcher (Secrets / Temp / Logs)
+automation/dj_inbox_watcher/credentials.json
+automation/dj_inbox_watcher/token.json
+automation/dj_inbox_watcher/config.json
+automation/dj_inbox_watcher/.venv/
+tmp_dj_inbox/
+logs/

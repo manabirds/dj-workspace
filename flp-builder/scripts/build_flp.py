@@ -18,6 +18,7 @@ from pathlib import Path
 from build_midi import pitch_to_midi
 
 # FLP Event IDs
+EID_LOOP_ACTIVE = 9       # BYTE (0=Pattern mode, 1=Song mode)
 EID_CHAN_TYPE = 21        # BYTE (2 = Generator plugin)
 EID_ROUTED_TO = 22        # I8 (signed byte: 0=Master, 1=Insert 1, ...)
 EID_NEW_CHANNEL = 64      # WORD (uint16, 0-based channel index)
@@ -364,6 +365,10 @@ def build_flp_from_template(
         0,
     )
     events.insert(insert_idx, (EID_TEMPO, tempo_bytes))
+
+    # 1b. Force Song mode (EID_LOOP_ACTIVE = 9 -> 1; 0 is Pattern mode)
+    events = [(eid, val) for eid, val in events if eid != EID_LOOP_ACTIVE]
+    events.insert(insert_idx + 1, (EID_LOOP_ACTIVE, b"\x01"))
 
     # 2. Dynamically append .fst or sample channels
     # If template has only a single unused default "Sampler" channel and all JSON channels resolve,

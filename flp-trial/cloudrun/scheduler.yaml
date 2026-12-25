@@ -1,0 +1,4 @@
+# Cloud Scheduler: 1日数曲、手動トリガー可
+schedule: "0 9,15,21 * * *"
+time_zone: Asia/Tokyo
+target: cloud-run-job flp-generator

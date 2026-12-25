@@ -1,0 +1,11 @@
+.git/
+.venv/
+dist/
+tmp/
+logs/
+trance-auto-reviewer/
+flp-builder/presets/fx/
+__pycache__/
+*.pyc
+*.flp
+!flp-builder/templates/Template.flp

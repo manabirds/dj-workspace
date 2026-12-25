@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 from datetime import datetime, timezone, timedelta
@@ -23,9 +24,12 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from build_flp import (  # noqa: E402
     EID_CHANNEL_NAME,
+    EID_LOOP_ACTIVE,
     EID_NEW_CHANNEL,
+    EID_PLAYLIST_ITEMS,
     EID_PLUGIN_NAME,
     EID_SAMPLE_PATH,
+    EID_TEMPO,
     parse_flp_events,
     serialize_flp_events,
 )
@@ -373,6 +377,80 @@ def audit_and_remediate_flp_file(
     return report
 
 
+def check_flp_song_mode_and_length(
+    flp_bytes: bytes,
+    min_bars: float = 32.0,
+) -> dict[str, Any]:
+    """Verify FLP is in Song mode (EID 9 == 1) and has a full-length playlist arrangement."""
+    _, ppq, events = parse_flp_events(flp_bytes)
+    loop_vals = [val[0] for eid, val in events if eid == EID_LOOP_ACTIVE and len(val) >= 1]
+    loop_active = loop_vals[-1] if loop_vals else None
+    is_song_mode = loop_active == 1
+
+    bpm_vals = [
+        struct.unpack("<I", val)[0] / 1000.0
+        for eid, val in events
+        if eid == EID_TEMPO and len(val) >= 4
+    ]
+    bpm = bpm_vals[-1] if bpm_vals else 0.0
+
+    playlist_clips = 0
+    max_tick = 0
+    for eid, val in events:
+        if eid == EID_PLAYLIST_ITEMS:
+            for off in range(0, len(val) - 87, 88):
+                pos_ticks, _, _, length_ticks = struct.unpack_from("<IHHI", val, off)
+                max_tick = max(max_tick, pos_ticks + length_ticks)
+                playlist_clips += 1
+
+    total_bars = (max_tick / (4.0 * ppq)) if ppq > 0 else 0.0
+    expected_duration_sec = (
+        (max_tick / ppq) * (60.0 / bpm) if (ppq > 0 and bpm > 0) else 0.0
+    )
+
+    if not is_song_mode:
+        ok = False
+        reason = "pattern_mode_not_song"
+    elif playlist_clips <= 0:
+        ok = False
+        reason = "no_playlist_clips"
+    elif total_bars < min_bars:
+        ok = False
+        reason = "short_arrangement"
+    else:
+        ok = True
+        reason = "ok"
+
+    return {
+        "ok": ok,
+        "reason": reason,
+        "loop_active": loop_active,
+        "is_song_mode": is_song_mode,
+        "bpm": bpm,
+        "ppq": ppq,
+        "playlist_clips": playlist_clips,
+        "max_tick": max_tick,
+        "total_bars": round(total_bars, 2),
+        "expected_duration_sec": round(expected_duration_sec, 2),
+    }
+
+
+def _is_fl64_running() -> bool:
+    """Return True if another FL64.exe instance is already running on Windows."""
+    if os.name != "nt":
+        return False
+    try:
+        proc = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq FL64.exe", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return "FL64.exe" in proc.stdout
+    except Exception:
+        return False
+
+
 def safe_render_flp(
     flp_path: Path,
     fl_exe: Path,
@@ -381,8 +459,31 @@ def safe_render_flp(
     timeout_sec: int = 120,
     log_path: Path | None = None,
     fl_factory_dir: Path | None = None,
+    require_song_mode: bool = True,
+    min_bars: float = 32.0,
+    check_running_fl64: bool = True,
 ) -> dict[str, Any]:
-    """Pre-flight sample check + unattended FL64.exe /R /Ewav render with timeout."""
+    """Pre-flight Song-mode/length + sample check + unattended FL64.exe /R /Ewav render."""
+    mode_check = check_flp_song_mode_and_length(flp_path.read_bytes(), min_bars=min_bars)
+    if require_song_mode and not mode_check["ok"]:
+        status = (
+            "SKIPPED_PATTERN_MODE"
+            if not mode_check["is_song_mode"]
+            else "SKIPPED_SHORT_ARRANGEMENT"
+        )
+        rec = {
+            "timestamp": datetime.now(JST).isoformat(),
+            "flp": str(flp_path),
+            "status": status,
+            "mode_check": mode_check,
+        }
+        _append_audit_log(log_path, rec)
+        print(
+            f"[{status}] {flp_path.name}: loop_active={mode_check['loop_active']}, "
+            f"bars={mode_check['total_bars']}, reason={mode_check['reason']}"
+        )
+        return {"rendered": False, "status": status, "mode_check": mode_check}
+
     audit = audit_and_remediate_flp_file(
         flp_path,
         samples_manifest=samples_manifest,
@@ -398,6 +499,16 @@ def safe_render_flp(
 
     if not fl_exe.is_file():
         raise FileNotFoundError(f"FL64.exe not found at: {fl_exe}")
+
+    if check_running_fl64 and _is_fl64_running():
+        busy_rec = {
+            "timestamp": datetime.now(JST).isoformat(),
+            "flp": str(flp_path),
+            "status": "FL64_BUSY",
+        }
+        _append_audit_log(log_path, busy_rec)
+        print(f"[FL64_BUSY] Another FL64.exe instance is already running; skipping {flp_path.name}.")
+        return {"rendered": False, "status": "FL64_BUSY", "audit": audit, "mode_check": mode_check}
 
     target_flp = Path(audit.get("remediated_flp", flp_path)).resolve()
     print(f"Rendering WAV via {fl_exe.name}: {target_flp.name} (timeout={timeout_sec}s)...")

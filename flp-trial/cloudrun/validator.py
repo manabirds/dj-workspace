@@ -41,6 +41,16 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
     total_notes = sum(len(v) // 24 for v in note_events)
     playlist_events = [val for eid, val in events if eid == 233]
     total_clips = sum(len(v) // 88 for v in playlist_events)
+    max_tick = 0
+    for v in playlist_events:
+        for off in range(0, len(v) - 87, 88):
+            pos_ticks, _, _, length_ticks = struct.unpack_from("<IHHI", v, off)
+            max_tick = max(max_tick, pos_ticks + length_ticks)
+    playlist_total_bars = round(max_tick / (4.0 * ppq), 2) if ppq > 0 else 0.0
+
+    loop_vals = [v[0] for eid, v in events if eid == 9 and len(v) >= 1]
+    loop_active = loop_vals[-1] if loop_vals else None
+    song_mode = loop_active == 1
 
     tempo_entries = [
         {"idx": idx, "bpm": struct.unpack("<I", v)[0] / 1000.0}
@@ -51,6 +61,11 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
     tempo_indices = [e["idx"] for e in tempo_entries]
     flp_bpm = tempos[-1] if tempos else 0.0
     tempo_consistent = len(tempos) == 1
+    expected_duration_sec = (
+        round((max_tick / ppq) * (60.0 / flp_bpm), 2)
+        if (ppq > 0 and flp_bpm > 0 and max_tick > 0)
+        else 0.0
+    )
     channel_names = [
         v.decode("utf-16-le", errors="ignore").rstrip("\x00")
         for eid, v in events
@@ -77,6 +92,10 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         "patterns": pat_count,
         "notes": total_notes,
         "playlist_clips": total_clips,
+        "playlist_total_bars": playlist_total_bars,
+        "expected_duration_sec": expected_duration_sec,
+        "loop_active": loop_active,
+        "song_mode": song_mode,
         "total_events": len(events),
         "samples_total": sample_audit["total_samples"],
         "samples_missing": sample_audit["missing_count"],
@@ -100,6 +119,14 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         result["errors"].append(f"Too few notes: {total_notes}")
     if total_clips < 4:
         result["errors"].append(f"Too few playlist clips (event 233): {total_clips}")
+    if not song_mode:
+        result["errors"].append(
+            f"FLP is in Pattern mode (EID 9 / LoopActive={loop_active}); Song mode (1) is required."
+        )
+    if total_clips > 0 and playlist_total_bars < 32.0:
+        result["errors"].append(
+            f"Playlist arrangement too short: {playlist_total_bars:.1f} bars (expected >= 32.0)"
+        )
     if sample_audit["missing_count"] > 0:
         missing_paths = [m["raw_path"] for m in sample_audit["missing"]]
         result["errors"].append(
