@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.62.0",
+  "version": "0.63.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1279,6 +1279,20 @@
     "buildup_stereo_converge_drop_release": {
       "evidence_status": "consensus_leaning",
       "description": "ビルドアップのステレオ幅収束→ドロップで解放＋空間系リセット。マスター-1〜-2dBは単独主張寄り。ダッキングは別枠。"
+    }
+  },
+  "trial_candidates_2026_12_25_0828": {
+    "clap_lcr_three_layer": {
+      "evidence_status": "consensus_leaning",
+      "description": "クラップL/C/R 3層。サイドチェーンは別枠でclassicに入れない。"
+    },
+    "drum_909_part_last_step": {
+      "evidence_status": "single_claim",
+      "description": "909パート別LAST STEP設定の比較試験。"
+    },
+    "hat16_micro_modulation_sample_alternate": {
+      "evidence_status": "consensus_leaning",
+      "description": "16分ハット-1〜-2dB・微細変調・サンプル交互。原則合意寄り、数値は単独主張寄りで固定値にしない。"
     }
   }
 }
