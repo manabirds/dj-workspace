@@ -1584,6 +1584,37 @@ def compute_note_diff(base_project: dict[str, Any], target_project: dict[str, An
     return {"pitch": total_pitch, "start": total_start, "duration": total_dur, "by_channel": by_channel}
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+_GEMINI_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def validate_gemini_model_name(
+    raw_model: str | None,
+    default_model: str = DEFAULT_GEMINI_MODEL,
+) -> tuple[str, str]:
+    """Validate and normalize a Gemini model name for URL path parameter safety.
+
+    Returns (normalized_model_name, error_reason). When error_reason is non-empty,
+    callers must log the raw value and avoid sending it to the API.
+    """
+    if raw_model is None or raw_model == "":
+        return default_model, ""
+
+    if any(ch.isspace() for ch in raw_model):
+        return "", "contains_whitespace"
+    if any(ch in raw_model for ch in ('"', "'", "=", "?", "&", "#", "%", "\\")):
+        return "", "contains_disallowed_character"
+
+    candidate = raw_model
+    if candidate.startswith("models/"):
+        candidate = candidate[len("models/"):]
+
+    if not candidate or not _GEMINI_MODEL_ID_RE.match(candidate):
+        return "", "invalid_model_format"
+
+    return candidate, ""
+
+
 def generate_track_json_with_gemini(
     index: int,
     base_project: dict[str, Any],
@@ -1596,56 +1627,61 @@ def generate_track_json_with_gemini(
     api_seed = (seed & 0x7FFFFFFF) or 1
 
     if api_key:
-        try:
-            from google import genai
-            from google.genai import types
+        raw_model = os.environ.get("GEMINI_MODEL")
+        model_name, model_err = validate_gemini_model_name(raw_model)
+        if model_err:
+            fallback_reason = f"invalid_gemini_model: {model_err} (actual={raw_model!r})"
+            print(f"[WARN] Invalid GEMINI_MODEL for track {index}: actual={raw_model!r} reason={model_err}")
+        else:
+            try:
+                from google import genai
+                from google.genai import types
 
-            client = genai.Client(api_key=api_key)
-            keys = ["Am", "Fm", "Dm", "Gm"]
-            bpms = [138, 138, 140]
-            target_key = keys[(index - 1) % len(keys)]
-            target_bpm = bpms[(index - 1) % len(bpms)]
-            model_name = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+                client = genai.Client(api_key=api_key)
+                keys = ["Am", "Fm", "Dm", "Gm"]
+                bpms = [138, 138, 140]
+                target_key = keys[(index - 1) % len(keys)]
+                target_bpm = bpms[(index - 1) % len(bpms)]
 
-            prompt = (
-                f"Generate a compact Uplifting Trance musical variation JSON object for track #{index} (seed={api_seed}).\n"
-                f"Make track #{index} musically distinct from other takes.\n"
-                f"Return ONLY a single JSON object with these exact keys:\n"
-                f'- "title": "Aurora Ascent CR-{index:02d}"\n'
-                f'- "bpm": {target_bpm}\n'
-                f'- "key": "{target_key}"\n'
-                f'- "pitch_shift": integer chosen from [-4, -2, 2, 3, 5]\n'
-                f'- "lead_topline_contour": one of ["arch", "ascending", "call_response"]\n'
-                f'- "lead_rhythm_shift_beats": float chosen from [-0.25, 0.25, 0.5]\n'
-                f'- "lead_duration_scale": float chosen from [0.75, 0.85, 1.15, 1.25]\n'
-                f'- "arp_pattern_mode": one of ["octave_jump", "fifth_accent", "syncopated"]\n'
-                f'- "piano_motif_mode": one of ["voicing_lift", "broken_arp", "spread"]\n'
-                f'- "arp_cutoff_base": integer in [145..170]\n'
-                f'- "arp_density": float chosen from [0.72, 0.85, 0.95, 1.0]\n'
-                f'- "lead_gate_density": float chosen from [0.70, 0.85, 0.95, 1.0]\n'
-                f'- "lead_subdivide": boolean (true or false)\n'
-                f'- "mid_bass_vel_target": integer in [96..108]\n'
-                f'- "sub_bass_vel_target": 114\n'
-            )
+                prompt = (
+                    f"Generate a compact Uplifting Trance musical variation JSON object for track #{index} (seed={api_seed}).\n"
+                    f"Make track #{index} musically distinct from other takes.\n"
+                    f"Return ONLY a single JSON object with these exact keys:\n"
+                    f'- "title": "Aurora Ascent CR-{index:02d}"\n'
+                    f'- "bpm": {target_bpm}\n'
+                    f'- "key": "{target_key}"\n'
+                    f'- "pitch_shift": integer chosen from [-4, -2, 2, 3, 5]\n'
+                    f'- "lead_topline_contour": one of ["arch", "ascending", "call_response"]\n'
+                    f'- "lead_rhythm_shift_beats": float chosen from [-0.25, 0.25, 0.5]\n'
+                    f'- "lead_duration_scale": float chosen from [0.75, 0.85, 1.15, 1.25]\n'
+                    f'- "arp_pattern_mode": one of ["octave_jump", "fifth_accent", "syncopated"]\n'
+                    f'- "piano_motif_mode": one of ["voicing_lift", "broken_arp", "spread"]\n'
+                    f'- "arp_cutoff_base": integer in [145..170]\n'
+                    f'- "arp_density": float chosen from [0.72, 0.85, 0.95, 1.0]\n'
+                    f'- "lead_gate_density": float chosen from [0.70, 0.85, 0.95, 1.0]\n'
+                    f'- "lead_subdivide": boolean (true or false)\n'
+                    f'- "mid_bass_vel_target": integer in [96..108]\n'
+                    f'- "sub_bass_vel_target": 114\n'
+                )
 
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.85,
-                    seed=api_seed,
-                    max_output_tokens=1024,
-                ),
-            )
-            spec = json.loads(resp.text)
-            if isinstance(spec, dict) and "pitch_shift" in spec:
-                proj = apply_variation_and_manifest(base_project, spec, seed, take_idx=index)
-                return proj, f"Gemini API ({model_name})", ""
-            fallback_reason = "gemini_invalid_spec_structure"
-        except Exception as exc:
-            fallback_reason = f"gemini_error: {exc}"
-            print(f"[WARN] Gemini generation failed for track {index}, using deterministic variation fallback: {exc}")
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.85,
+                        seed=api_seed,
+                        max_output_tokens=1024,
+                    ),
+                )
+                spec = json.loads(resp.text)
+                if isinstance(spec, dict) and "pitch_shift" in spec:
+                    proj = apply_variation_and_manifest(base_project, spec, seed, take_idx=index)
+                    return proj, f"Gemini API ({model_name})", ""
+                fallback_reason = "gemini_invalid_spec_structure"
+            except Exception as exc:
+                fallback_reason = f"gemini_error: {exc}"
+                print(f"[WARN] Gemini generation failed for track {index}, using deterministic variation fallback: {exc}")
     else:
         fallback_reason = "GEMINI_API_KEY is not set"
 
