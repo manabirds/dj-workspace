@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.64.0",
+  "version": "0.65.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1303,6 +1303,16 @@
     "pad_hpf_section_release_ms": {
       "evidence_status": "consensus_leaning",
       "description": "パッドの展開連動HPF（ブレイク時開放）＋M/Sの原則分のみ。具体数値は単独主張寄りのため比較範囲として扱う。"
+    }
+  },
+  "trial_candidates_2026_12_26_0822": {
+    "oh_ch_choke_offbeat_ch_rest": {
+      "evidence_status": "consensus_leaning",
+      "description": "OH/CHチョーク＋裏拍OH位置のCH抜きの原則分のみ。velocity比率は単独主張寄りのため固定値にしない。"
+    },
+    "hat_ride_hpf_high_suppression": {
+      "evidence_status": "consensus_leaning",
+      "description": "ハット／ライドHPF＋高域過多抑制の原則分のみ。500Hz境界はA/B前提で固定値にしない。"
     }
   }
 }
