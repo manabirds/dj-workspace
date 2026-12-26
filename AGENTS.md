@@ -21,3 +21,8 @@
 
 ## ブラウザ取得・EC-KNIGHT 連携ルール
 - ログイン必須サイトや特定 Chrome プロファイルが必要な画面取得では、Antigravity の内製 Browser を起動せず、最上位 `bird/AGENTS.md` の「ブラウザ取得ルール（EC-KNIGHT 連携）」に従って `EC-KNIGHT` へ委譲すること。
+
+---
+
+## ウェブサイト改修・キュー投入ルール（Single-Writer）
+- DJ/DTM 活動の情報（出演予定・MIX・リリース等）をウェブサイト（`02_artist/site/`）へ反映したい場合は、サイトリポジトリを直接編集せず、改修指示書（`.md`）を `bird/handoff/site-queue/pending/` へ投入してください（書式は `bird/handoff/site-queue/README.md` を参照）。
