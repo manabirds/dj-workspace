@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.66.0",
+  "version": "0.67.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1325,6 +1325,12 @@
     "pluck_reinforce_layer_role_split": {
       "evidence_status": "single_claim",
       "description": "サイドチェーンは別枠。"
+    }
+  },
+  "trial_candidates_2026_12_26_1518": {
+    "kick_bass_phase_alignment": {
+      "evidence_status": "consensus_leaning",
+      "description": "キック・ベース位相整合。極性反転＋0.5〜1ms微調整＋ベース位相RAND=0固定。"
     }
   }
 }
