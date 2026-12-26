@@ -72,6 +72,59 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         if eid == 203
     ]
 
+    # Parse Automation Clip channels (ChanType=5, EID 234) directly from FLP binary
+    automation_clip_details: list[dict] = []
+    cur_ch_name = ""
+    cur_ch_type = None
+    in_channels_section = True
+    for eid, val in events:
+        if eid in (65, 99, 236):
+            in_channels_section = False
+        if in_channels_section:
+            if eid == 64:
+                cur_ch_name = ""
+                cur_ch_type = None
+            elif eid == 21 and len(val) >= 1:
+                cur_ch_type = val[0]
+            elif eid == 203:
+                cur_ch_name = val.decode("utf-16-le", errors="ignore").rstrip("\x00")
+            elif eid == 234 and len(val) >= 21:
+                num_pts = struct.unpack_from("<I", val, 17)[0]
+                pts_vals: list[float] = []
+                for p_i in range(num_pts):
+                    off = 21 + p_i * 24
+                    if off + 16 <= len(val):
+                        _, p_val = struct.unpack_from("<dd", val, off)
+                        pts_vals.append(round(p_val, 4))
+                automation_clip_details.append({
+                    "name": cur_ch_name,
+                    "chan_type": cur_ch_type,
+                    "points_count": num_pts,
+                    "min_value": min(pts_vals) if pts_vals else None,
+                    "max_value": max(pts_vals) if pts_vals else None,
+                })
+
+    # Parse Mixer Insert FX plugins (after EID_MIXER_PARAMS=236)
+    mixer_fx_by_insert: dict[int, list[str]] = {}
+    cur_insert = -1
+    pending_fx_name = ""
+    for eid, val in events:
+        if eid == 236:
+            cur_insert += 1
+            pending_fx_name = ""
+        elif cur_insert >= 0:
+            if eid == 98:
+                pending_fx_name = ""
+            elif eid == 201:
+                try:
+                    pending_fx_name = val.decode("utf-16-le", errors="ignore").rstrip("\x00")
+                except Exception:
+                    pending_fx_name = val.decode("ascii", errors="ignore").rstrip("\x00")
+            elif eid == 212 and len(val) >= 8 and pending_fx_name:
+                target_ins = struct.unpack_from("<I", val, 0)[0]
+                mixer_fx_by_insert.setdefault(int(target_ins), []).append(pending_fx_name)
+                pending_fx_name = ""
+
     manifest = samples_manifest if samples_manifest is not None else load_samples_manifest()
     _, sample_audit = audit_and_remediate_flp_bytes(
         raw,
@@ -97,6 +150,9 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         "loop_active": loop_active,
         "song_mode": song_mode,
         "total_events": len(events),
+        "automation_clips": len(automation_clip_details),
+        "automation_clip_details": automation_clip_details,
+        "mixer_fx_by_insert": mixer_fx_by_insert,
         "samples_total": sample_audit["total_samples"],
         "samples_missing": sample_audit["missing_count"],
         "sample_check_pass": sample_audit["missing_count"] == 0,
@@ -142,8 +198,10 @@ def compute_structure_signature(proj: dict, flp_stats: dict | None = None) -> di
     patterns = proj.get("patterns", [])
     pat_map = {p.get("id"): p for p in patterns}
     arr_clips = proj.get("arrangement", {}).get("pattern_clips", [])
+    audio_clips = proj.get("arrangement", {}).get("audio_clips", [])
+    auto_clips = proj.get("automation_clips", [])
 
-    expanded_clips = sum(max(1, int(cl.get("repeat", 1))) for cl in arr_clips)
+    expanded_clips = sum(max(1, int(cl.get("repeat", 1))) for cl in arr_clips) + len(audio_clips) + len(auto_clips)
     total_bars = 0
     channel_active_bars: dict[str, int] = {}
     for ch in proj.get("channels", []):
@@ -252,6 +310,14 @@ def compare_structure_diversity(current_sig: dict, reference_sigs: list[dict]) -
 
     sec_changed = current_sig.get("section_lengths") != prev.get("section_lengths")
 
+    def _combo_tuple(sig: dict) -> tuple[str, str, str, str]:
+        return (
+            str(sig.get("arrangement_plan_id", "unknown")),
+            str(sig.get("chord_progression_id", "unknown")),
+            str(sig.get("rhythm_pattern_mode", "unknown")),
+            str(sig.get("lead_motif_style", "unknown")),
+        )
+
     def _is_identical(a: dict, b: dict) -> bool:
         return (
             a.get("patterns_count") == b.get("patterns_count")
@@ -262,25 +328,57 @@ def compare_structure_diversity(current_sig: dict, reference_sigs: list[dict]) -
             and a.get("drum_roles") == b.get("drum_roles")
         )
 
-    identical_prev = _is_identical(current_sig, prev)
-    identical_any = any(_is_identical(current_sig, ref) for ref in reference_sigs)
+    cur_combo = _combo_tuple(current_sig)
+    prev_combo = _combo_tuple(prev)
+    combo_identical_prev = cur_combo == prev_combo
+    combo_identical_any = any(cur_combo == _combo_tuple(ref) for ref in reference_sigs)
 
+    struct_identical_prev = _is_identical(current_sig, prev)
+    struct_identical_any = any(_is_identical(current_sig, ref) for ref in reference_sigs)
+    identical_prev = struct_identical_prev or combo_identical_prev
+    identical_any = struct_identical_any or combo_identical_any
+
+    combo_desc = (
+        f"(plan={cur_combo[0]}, chord={cur_combo[1]}, "
+        f"rhythm={cur_combo[2]}, motif={cur_combo[3]})"
+    )
     warnings: list[str] = []
-    if identical_prev:
+    if struct_identical_prev:
         warnings.append(
-            "構成完全一致警告: patterns数・clips数・セクション長・チャンネル別active小節数・役割別ドラム音数が前曲と完全一致しています。"
+            f"構成完全一致警告: patterns数・clips数・セクション長・チャンネル別active小節数・役割別ドラム音数が前曲と完全一致しています {combo_desc}。"
         )
-    elif identical_any:
+    elif struct_identical_any:
         warnings.append(
-            "構成反復警告: 過去曲と完全一致する構成が検出されました。"
+            f"構成反復警告: 過去曲と完全一致する構成が検出されました {combo_desc}。"
+        )
+    if combo_identical_prev:
+        warnings.append(
+            f"組み合わせ完全一致警告: 直近曲と (構成プラン/コード進行/リズム型/モチーフ型) が完全一致しています {combo_desc}。"
+        )
+    elif combo_identical_any:
+        warnings.append(
+            f"組み合わせ反復警告: 過去曲と (構成プラン/コード進行/リズム型/モチーフ型) が完全一致しています {combo_desc}。"
         )
 
-    status = "WARN (IDENTICAL_STRUCTURE)" if (identical_prev or identical_any) else "PASS (DIVERSE)"
+    if struct_identical_prev or struct_identical_any:
+        status = "WARN (IDENTICAL_STRUCTURE)"
+    elif combo_identical_prev or combo_identical_any:
+        status = "WARN (IDENTICAL_COMBO)"
+    else:
+        status = "PASS (DIVERSE)"
     return {
         "has_reference": True,
         "status": status,
         "identical_to_previous": identical_prev,
         "identical_to_any": identical_any,
+        "structure_identical": struct_identical_prev or struct_identical_any,
+        "combo_identical": combo_identical_prev or combo_identical_any,
+        "current_combo": {
+            "arrangement_plan_id": cur_combo[0],
+            "chord_progression_id": cur_combo[1],
+            "rhythm_pattern_mode": cur_combo[2],
+            "lead_motif_style": cur_combo[3],
+        },
         "warnings": warnings,
         "reference_plan_id": prev.get("arrangement_plan_id", "unknown"),
         "deltas": {

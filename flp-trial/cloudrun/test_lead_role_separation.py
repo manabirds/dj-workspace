@@ -35,18 +35,36 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
             self.assertLessEqual(lrm["max_simultaneous_vel_sum"], 260)
 
     def test_piano_timbre_selection_and_placement(self) -> None:
-        spec_piano = {
-            "title": "Test Piano Lead",
+        # Default must be Fat Saw Synth even in Fm + call_response
+        spec_default = {
+            "title": "Test Default Synth Lead",
             "bpm": 138,
             "key": "Fm",
             "pitch_shift": -4,
             "lead_topline_contour": "call_response",
+            "legacy_fixed_arrangement": True,
         }
-        proj = main.apply_variation_and_manifest(self.base_project, spec_piano, seed=42)
-        self.assertEqual(proj["meta"]["main_lead_timbre"], "piano")
-        self.assertEqual(proj["meta"]["main_lead_preset"], "Sytrus_Piano_Grand.fst")
+        proj_def = main.apply_variation_and_manifest(self.base_project, spec_default, seed=42)
+        self.assertEqual(proj_def["meta"]["main_lead_timbre"], "synth")
+        self.assertEqual(proj_def["meta"]["main_lead_preset"], "Sytrus_Lead_FatSaw.fst")
 
-        piano_sum = main.compute_piano_summary(proj)
+        # Explicit piano exception works once, then consecutive piano is blocked
+        spec_piano = {
+            **spec_default,
+            "main_lead_timbre": "piano",
+            "piano_exception_reason": "manual acoustic showcase",
+        }
+        proj_exc = main.apply_variation_and_manifest(self.base_project, spec_piano, seed=42)
+        self.assertEqual(proj_exc["meta"]["main_lead_timbre"], "piano")
+        self.assertEqual(proj_exc["meta"]["main_lead_preset"], "Sytrus_Piano_Grand.fst")
+        self.assertIn("[EXCEPTION]", proj_exc["meta"]["main_lead_timbre_reason"])
+
+        proj_blocked = main.apply_variation_and_manifest(
+            self.base_project, spec_piano, seed=43, prev_main_lead_timbre="piano"
+        )
+        self.assertEqual(proj_blocked["meta"]["main_lead_timbre"], "synth")
+
+        piano_sum = main.compute_piano_summary(proj_def)
         self.assertFalse(piano_sum["in_outro"])
         self.assertGreaterEqual(len(piano_sum["sections"]), 2)
         bar_ranges = [(s["start_bar"], s["end_bar"]) for s in piano_sum["sections"]]
@@ -99,8 +117,20 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
             proj = json.loads(json_path.read_text(encoding="utf-8"))
             val = validate_flp(flp_path)
             self.assertTrue(val["valid"], val.get("errors"))
-            self.assertEqual(val["stats"]["channels"], 10)
+            expected_ch = (
+                len(proj["channels"])
+                + len(proj.get("arrangement", {}).get("audio_clips", []))
+                + len(proj.get("automation_clips", []))
+            )
+            self.assertEqual(val["stats"]["channels"], expected_ch)
+            self.assertGreaterEqual(val["stats"]["automation_clips"], 2)
+            self.assertEqual(val["stats"]["samples_missing"], 0)
+            self.assertEqual(proj["meta"]["main_lead_timbre"], "synth")
             md = build_report_md("test_role_sep_t02", proj, val, report_meta["generation_mode"], report_meta=report_meta)
+            self.assertIn("シンセリード FX・Automation & トランジションFX検証", md)
+            self.assertIn("FLP実体 Automationクリップ数", md)
+            self.assertIn("リバースシンバル配置小節", md)
+            self.assertIn("ドロップ頭インパクト配置小節", md)
             self.assertIn("リード役割分離 & 配置検証", md)
             self.assertIn("ブレイク時単発スネア検出", md)
             self.assertIn("0件 (PASS)", md)

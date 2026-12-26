@@ -50,7 +50,10 @@ def build_report_md(
     tempo_indices = stats.get("tempo_indices", [])
     tempo_consistent = bool(stats.get("tempo_consistent", False))
     bpm_ok = tempo_consistent and len(tempos) == 1 and abs(meta_bpm - flp_bpm) < 0.1
-    ch_ok = len(channels) == int(stats.get("channels", 0))
+    audio_clips = project_json.get("arrangement", {}).get("audio_clips", [])
+    automation_clips = project_json.get("automation_clips", [])
+    expected_total_channels = len(channels) + len(audio_clips) + len(automation_clips)
+    ch_ok = expected_total_channels == int(stats.get("channels", 0))
     kc = rm.get("key_check", {})
     key_ok = bool(kc.get("pass", True))
     snare_ok = rm.get("break_single_snare_count", 0) == 0
@@ -66,7 +69,7 @@ def build_report_md(
     if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
     elif div_identical:
-        status = "WARN / FAIL (構成完全一致: 前曲と同一構成を検出)"
+        status = "WARN / FAIL (構成または組み合わせ完全一致を検出)"
 
     key_str = f"key={kc.get('key', meta.get('key', '?'))} (in_scale={kc.get('in_scale_pct', 'n/a')}%, sub_root={kc.get('sub_has_root', 'n/a')}, {'PASS' if key_ok else 'FAIL'})"
 
@@ -103,7 +106,7 @@ def build_report_md(
         f"- **実差分件数**: {diff_str}",
         f"- **meta/FLP BPM一致**: meta={meta_bpm} / FLP={flp_bpm} (EID156={len(tempos)}件 values={tempos} idx={tempo_indices}, {'PASS' if bpm_ok else 'FAIL'})",
         f"- **meta/FLP Key一致**: {key_str}",
-        f"- **Channels JSON/FLP実体**: JSON={len(channels)} / FLP={stats.get('channels', 0)} ({'PASS' if ch_ok else 'FAIL'})",
+        f"- **Channels JSON/FLP実体**: JSON={len(channels)} (+AudioClip={len(audio_clips)}, +AutoClip={len(automation_clips)}, 計{expected_total_channels}) / FLP={stats.get('channels', 0)} ({'PASS' if ch_ok else 'FAIL'})",
         f"- **サンプル素材実在検証**: {sample_str}",
         f"- **Manifest基準**: {manifest_ok_str}",
         f"- **ドラム役割別音数**: kick={rm.get('drum_roles', {}).get('kick', 'n/a')} ({rm.get('drum_roles', {}).get('kick_channel', 'n/a')}, vel={rm.get('drum_roles', {}).get('kick_vel', 'n/a')}), snare_clap={rm.get('drum_roles', {}).get('snare_clap', 'n/a')}, hat={rm.get('drum_roles', {}).get('hat', 'n/a')}, other_perc={rm.get('drum_roles', {}).get('other_perc', 'n/a')}",
@@ -193,6 +196,31 @@ def build_report_md(
                 f"  - ビルド終端空白 (bar {int(drop_tr.get('drop_start_bar', 49)) - 1} 後半2拍): "
                 f"{drop_tr.get('buildup_tail_2beat_notes', 'n/a')} notes"
             )
+    auto_details = stats.get("automation_clip_details", [])
+    auto_str = (
+        ", ".join(
+            f"{a['name']}(pts={a['points_count']}, val={a['min_value']}..{a['max_value']})"
+            for a in auto_details
+        )
+        if auto_details
+        else "none"
+    )
+    mixer_fx_map = stats.get("mixer_fx_by_insert", {})
+    lead_fx_actual = mixer_fx_map.get(1) or mixer_fx_map.get("1") or []
+    tfx = rm.get("transition_fx") or meta.get("transition_fx") or {}
+    rev_bars = tfx.get("reverse_cymbal_bars", [])
+    imp_bars = tfx.get("drop_impact_bars", [])
+    dk_bars = tfx.get("drop_kick_bars", [])
+    lines.extend([
+        "",
+        "## シンセリード FX・Automation & トランジションFX検証",
+        f"- **FLP実体 Automationクリップ数**: {stats.get('automation_clips', 0)}件 ({auto_str})",
+        f"- **Lead (Insert 1) FLP実体 Mixer FX**: {', '.join(lead_fx_actual) if lead_fx_actual else 'none (JSON定義: ' + ', '.join(next((c.get('fx', []) for c in channels if c.get('id') == 'ch_lead1'), [])) + ')'}",
+        f"- **リバースシンバル配置小節**: {rev_bars or 'none'} (`FX Reverse Series.wav`)",
+        f"- **ドロップ頭インパクト配置小節**: {imp_bars or 'none'} (`SFX Bass Sweep Drop.wav` + `909 Crash.wav`)",
+        f"- **ドロップ頭キック重ね (Drop Kick)**: {dk_bars or 'none'} (`C2` @ beat 0.0 + `ch_kick_dsp`)",
+        f"- **トランジションFX素材欠落検証**: {sample_str}",
+    ])
     if lrm_channels:
         lines.extend([
             "",

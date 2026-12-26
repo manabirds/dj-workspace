@@ -34,7 +34,9 @@ EID_CHANNEL_NAME = 203    # TEXT + 11 (UTF-16-LE null-terminated)
 EID_PLUGIN_INFO = 212     # DATA + 4 (52 bytes: insert_idx, slot_idx, ...)
 EID_PATTERN_NOTES = 224   # DATA + 16 (24 bytes per note)
 EID_PLAYLIST_ITEMS = 233  # DATA + 25 (88 bytes per playlist clip in FL 26.x)
+EID_AUTOMATION = 234      # DATA + 26 (Automation Clip points payload)
 EID_MIXER_PARAMS = 236    # DATA + 28 (mixer insert params)
+CHAN_TYPE_AUTOMATION = 5  # FL Studio ChannelType.Automation
 
 NOTE_STRUCT = struct.Struct("<IHHIHHBBBBBBBB")
 PLAYLIST_ITEM_STRUCT = struct.Struct("<IHHIHH2sH4sIII52s")
@@ -250,6 +252,33 @@ def create_sample_channel_events(
     return out
 
 
+def create_automation_channel_events(
+    channel_idx: int,
+    channel_name: str,
+    points: list[dict],
+    lfo_amount: int = 0,
+) -> list[tuple[int, bytes]]:
+    """Create an FL Studio Automation Clip channel (ChanType=5) with EID_AUTOMATION (234)."""
+    ordered = sorted(points, key=lambda p: float(p.get("beat", 0.0)))
+    if not ordered:
+        ordered = [{"beat": 0.0, "value": 0.5, "tension": 0.0}]
+    blob = bytearray(struct.pack("<IiBHHII", 1, int(lfo_amount), 0, 0, 0, 0, len(ordered)))
+    prev_beat = 0.0
+    for idx, pt in enumerate(ordered):
+        cur_beat = max(prev_beat, float(pt.get("beat", 0.0)))
+        offset = cur_beat if idx == 0 else (cur_beat - prev_beat)
+        prev_beat = cur_beat
+        val = max(0.0, min(1.0, float(pt.get("value", 0.5))))
+        tension = float(pt.get("tension", 0.0))
+        blob.extend(struct.pack("<ddf4s", offset, val, tension, b"\x00\x00\x00\x00"))
+    return [
+        (EID_NEW_CHANNEL, struct.pack("<H", channel_idx)),
+        (EID_CHAN_TYPE, bytes([CHAN_TYPE_AUTOMATION])),
+        (EID_CHANNEL_NAME, (channel_name + "\x00").encode("utf-16-le")),
+        (EID_AUTOMATION, bytes(blob)),
+    ]
+
+
 def _find_fx_fst(fx_name: str, presets_dir: Path | None) -> Path | None:
     """Resolve an effect plugin .fst path by name or '<Plugin>/<Preset>'."""
     rel = fx_name if fx_name.lower().endswith(".fst") else f"{fx_name}.fst"
@@ -455,6 +484,23 @@ def build_flp_from_template(
         )
         audio_clip_entries.append((ch_idx, clip))
 
+    # Create Automation Clip channels for project.automation_clips
+    automation_clip_entries: list[tuple[int, dict]] = []
+    for ac in project.get("automation_clips", []):
+        ch_idx = total_channels
+        total_channels += 1
+        ac_name = str(ac.get("name", f"Auto {ch_idx}"))
+        pts = ac.get("points", [])
+        new_channel_events.extend(
+            create_automation_channel_events(
+                ch_idx,
+                ac_name,
+                pts,
+                lfo_amount=int(ac.get("lfo_amount", 0)),
+            )
+        )
+        automation_clip_entries.append((ch_idx, ac))
+
     if new_channel_events:
         if can_strip_dummy_sampler and len(channel_index_map) == len(project.get("channels", [])):
             ch_start = next((i for i, (eid, _) in enumerate(events) if eid == EID_NEW_CHANNEL), None)
@@ -584,6 +630,31 @@ def build_flp_from_template(
             PLAYLIST_ITEM_STRUCT.pack(
                 pos_ticks,
                 0,                          # pattern_base = 0 for audio clip
+                ch_idx,                     # item_index = channel rack index
+                clip_len_ticks,
+                track_rvidx,
+                0,
+                bytes([120, 0]),
+                64,
+                bytes([64, 100, 128, 128]),
+                0xFFFFFFFF,
+                0xFFFFFFFF,
+                clip_uid,
+                PLAYLIST_FL26_TRAILER,
+            )
+        )
+        clip_uid += 1
+
+    for ch_idx, ac in automation_clip_entries:
+        len_bars = float(ac.get("length_bars", 16.0))
+        clip_len_ticks = max(1, int(round(len_bars * ticks_per_bar)))
+        pl_track = max(1, min(500, int(ac.get("playlist_track", 8))))
+        track_rvidx = 500 - pl_track
+        pos_ticks = max(0, int(round((float(ac.get("start_bar", 1)) - 1.0) * ticks_per_bar)))
+        playlist_blob.extend(
+            PLAYLIST_ITEM_STRUCT.pack(
+                pos_ticks,
+                0,                          # pattern_base = 0 for automation clip
                 ch_idx,                     # item_index = channel rack index
                 clip_len_ticks,
                 track_rvidx,

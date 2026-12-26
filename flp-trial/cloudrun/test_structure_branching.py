@@ -48,7 +48,12 @@ class StructureBranchingTest(unittest.TestCase):
                 proj = json.loads(json_path.read_text(encoding="utf-8"))
                 val = validate_flp(flp_path)
                 self.assertTrue(val["valid"], val.get("errors"))
-                self.assertEqual(val["stats"]["channels"], 10)
+                expected_ch = (
+                    len(proj["channels"])
+                    + len(proj.get("arrangement", {}).get("audio_clips", []))
+                    + len(proj.get("automation_clips", []))
+                )
+                self.assertEqual(val["stats"]["channels"], expected_ch)
                 self.assertTrue(val["stats"]["tempo_consistent"])
                 self.assertTrue(rm["key_check"]["pass"], rm["key_check"])
                 self.assertEqual(rm["break_single_snare_count"], 0)
@@ -69,6 +74,7 @@ class StructureBranchingTest(unittest.TestCase):
                     div = rm["diversity_check"]
                     self.assertTrue(div["has_reference"])
                     self.assertFalse(div["identical_to_previous"])
+                    self.assertFalse(div["combo_identical"])
                     self.assertEqual(div["status"], "PASS (DIVERSE)")
 
                 sigs.append(sig)
@@ -86,6 +92,32 @@ class StructureBranchingTest(unittest.TestCase):
         pat_clip_pairs = {(s["patterns_count"], s["clips_count"]) for s in sigs}
         self.assertGreaterEqual(len(pat_clip_pairs), 2)
         self.assertGreaterEqual(len(set(piano_ranges)), 2)
+
+    def test_same_take_idx_produces_diverse_combos(self) -> None:
+        combos = set()
+        sigs = []
+        with tempfile.TemporaryDirectory() as td:
+            td_path = pathlib.Path(td)
+            for k in range(3):
+                seed = main.derive_seed(f"same_take_batch_{k}", 2, 0)
+                _, rm, _ = main.run_generator(
+                    take_idx=2,
+                    seed=seed,
+                    manifest_data=self.manifest_data,
+                    manifest_trace=self.manifest_trace,
+                    work_dir=td_path,
+                    stem_override=f"same_take_t02_{k}",
+                    reference_structures=sigs,
+                )
+                sig = rm["structure_signature"]
+                sigs.append(sig)
+                combos.add((
+                    sig["arrangement_plan_id"],
+                    sig["chord_progression_id"],
+                    sig["rhythm_pattern_mode"],
+                    sig["lead_motif_style"],
+                ))
+        self.assertGreaterEqual(len(combos), 2)
 
     def test_identical_structure_triggers_warning_and_not_plain_pass(self) -> None:
         proj, _, _ = main.generate_track_json_with_gemini(1, self.base_project, seed=111, manifest_data=self.manifest_data)
@@ -110,7 +142,7 @@ class StructureBranchingTest(unittest.TestCase):
             # Force identical reference to verify report status
             rm["diversity_check"] = compare_structure_diversity(rm["structure_signature"], [rm["structure_signature"]])
             md = build_report_md("ident_test_t01", proj_loaded, val, rm["generation_mode"], report_meta=rm)
-            self.assertIn("WARN / FAIL (構成完全一致", md)
+            self.assertIn("WARN / FAIL (構成または組み合わせ完全一致", md)
             self.assertIn("構成完全一致警告", md)
             self.assertNotIn("**PASS (Invalid data 無し)**", md)
 
