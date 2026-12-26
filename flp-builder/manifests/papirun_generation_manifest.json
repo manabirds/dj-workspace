@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.65.0",
+  "version": "0.66.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1313,6 +1313,18 @@
     "hat_ride_hpf_high_suppression": {
       "evidence_status": "consensus_leaning",
       "description": "ハット／ライドHPF＋高域過多抑制の原則分のみ。500Hz境界はA/B前提で固定値にしない。"
+    }
+  },
+  "trial_candidates_2026_12_26_1240": {
+    "chord_rhythm_333322_leap_5_11": {
+      "evidence_status": "single_claim"
+    },
+    "sus_inner_voice_roundtrip": {
+      "evidence_status": "consensus_leaning"
+    },
+    "pluck_reinforce_layer_role_split": {
+      "evidence_status": "single_claim",
+      "description": "サイドチェーンは別枠。"
     }
   }
 }
