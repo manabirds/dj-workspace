@@ -34,6 +34,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
+from archetypes import (  # noqa: E402
+    ARRANGEMENT_ARCHETYPES,
+    resolve_manifest_rule_keys,
+    select_arrangement_archetype,
+)
 from build_midi import pitch_to_midi  # noqa: E402
 from manifest_loader import load_manifest_with_trace as _load_dynamic_manifest_with_trace  # noqa: E402
 from review import build_report_md  # noqa: E402
@@ -439,16 +444,20 @@ def choose_main_lead_timbre(
     target_key: str,
     contour: str,
     prev_main_lead_timbre: str | None = None,
+    preferred_synth_preset: str | None = None,
+    preferred_synth_label: str | None = None,
 ) -> tuple[str, str, str, str]:
-    """Select Main Lead timbre (default: Fat Saw Synth; piano only as explicit non-consecutive exception)."""
+    """Select Main Lead timbre (default: Synth; piano only as explicit non-consecutive exception)."""
     explicit = str(spec.get("main_lead_timbre", "")).strip().lower()
+    synth_preset = preferred_synth_preset or "Sytrus_Lead_FatSaw.fst"
+    synth_label = preferred_synth_label or "Main Lead (Fat Saw)"
     if explicit == "piano":
         if prev_main_lead_timbre == "piano":
             reason = (
-                f"Fat Saw Synth selected (key={target_key}, contour={contour}: "
-                "consecutive piano lead blocked -> fallback to Sytrus_Lead_FatSaw)"
+                f"{synth_label} selected (key={target_key}, contour={contour}: "
+                f"consecutive piano lead blocked -> fallback to {synth_preset})"
             )
-            return "synth", "Sytrus_Lead_FatSaw.fst", "Main Lead (Fat Saw)", reason
+            return "synth", synth_preset, synth_label, reason
         exc_detail = str(spec.get("piano_exception_reason", "")).strip() or "explicit main_lead_timbre=piano request"
         reason = (
             f"[EXCEPTION] Grand Piano selected (key={target_key}, contour={contour}: "
@@ -456,10 +465,10 @@ def choose_main_lead_timbre(
         )
         return "piano", "Sytrus_Piano_Grand.fst", "Main Lead (Grand Piano)", reason
     reason = (
-        f"Fat Saw Synth selected as default (key={target_key}, contour={contour}: "
-        "piano states motif in break/build and Fat Saw Synth carries the drop)"
+        f"{synth_label} selected (key={target_key}, contour={contour}, preset={synth_preset}: "
+        "piano states motif in break/build and synth carries the drop)"
     )
-    return "synth", "Sytrus_Lead_FatSaw.fst", "Main Lead (Fat Saw)", reason
+    return "synth", synth_preset, synth_label, reason
 
 
 def _clamp_to_register(midi_num: int, midi_min: int, midi_max: int, scale_pcs: set[int]) -> int:
@@ -544,6 +553,7 @@ def select_arrangement_plan(
     spec: dict[str, Any],
     seed: int,
     take_idx: int | None = None,
+    candidate_ids: list[str] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Select an arrangement plan before note generation (seed-driven, independent of take_idx)."""
     explicit_id = str(spec.get("arrangement_plan_id", "")).strip()
@@ -556,7 +566,8 @@ def select_arrangement_plan(
         plan = copy.deepcopy(ARRANGEMENT_PLANS["classic_extended_128"])
         return plan, "default classic_extended_128 (take_idx=None)"
 
-    plan_keys = list(ARRANGEMENT_PLANS.keys())
+    valid_cands = [k for k in (candidate_ids or []) if k in ARRANGEMENT_PLANS]
+    plan_keys = valid_cands or list(ARRANGEMENT_PLANS.keys())
     rng = random.Random(seed ^ 0x11A2B3C4)
     chosen_id = rng.choice(plan_keys)
     plan = copy.deepcopy(ARRANGEMENT_PLANS[chosen_id])
@@ -570,6 +581,7 @@ def select_chord_progression(
     seed: int,
     take_idx: int = 1,
     target_key: str = "Am",
+    candidate_ids: list[str] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Select a diatonic chord progression via seed (independent of take_idx)."""
     explicit_id = str(spec.get("chord_progression_id", "")).strip()
@@ -577,7 +589,8 @@ def select_chord_progression(
         prog = copy.deepcopy(CHORD_PROGRESSIONS[explicit_id])
         return prog, f"explicit spec chord_progression_id={explicit_id} (key={target_key})"
 
-    prog_keys = list(CHORD_PROGRESSIONS.keys())
+    valid_cands = [k for k in (candidate_ids or []) if k in CHORD_PROGRESSIONS]
+    prog_keys = valid_cands or list(CHORD_PROGRESSIONS.keys())
     rng = random.Random(seed ^ 0x22D4E5F6)
     chosen_id = rng.choice(prog_keys)
     prog = copy.deepcopy(CHORD_PROGRESSIONS[chosen_id])
@@ -588,6 +601,7 @@ def select_rhythm_pattern(
     spec: dict[str, Any],
     seed: int,
     take_idx: int = 1,
+    candidate_ids: list[str] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Select drum rhythm pattern style via seed (independent of take_idx)."""
     explicit_id = str(spec.get("rhythm_pattern_mode", "")).strip()
@@ -595,7 +609,8 @@ def select_rhythm_pattern(
         rp = copy.deepcopy(RHYTHM_PATTERNS[explicit_id])
         return rp, f"explicit spec rhythm_pattern_mode={explicit_id}"
 
-    rp_keys = list(RHYTHM_PATTERNS.keys())
+    valid_cands = [k for k in (candidate_ids or []) if k in RHYTHM_PATTERNS]
+    rp_keys = valid_cands or list(RHYTHM_PATTERNS.keys())
     rng = random.Random(seed ^ 0x337799BB)
     chosen_id = rng.choice(rp_keys)
     rp = copy.deepcopy(RHYTHM_PATTERNS[chosen_id])
@@ -606,6 +621,7 @@ def select_lead_motif_style(
     spec: dict[str, Any],
     seed: int,
     take_idx: int = 1,
+    candidate_ids: list[str] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Select lead motif style via seed (independent of take_idx)."""
     explicit_id = str(spec.get("lead_motif_style", "")).strip()
@@ -614,8 +630,10 @@ def select_lead_motif_style(
         return ms, f"explicit spec lead_motif_style={explicit_id}"
 
     contour = str(spec.get("lead_topline_contour", "")).strip()
-    matching = [k for k, v in LEAD_MOTIF_STYLES.items() if v["contour"] == contour] if contour else []
-    pool = matching or list(LEAD_MOTIF_STYLES.keys())
+    valid_cands = [k for k in (candidate_ids or []) if k in LEAD_MOTIF_STYLES]
+    base_pool = valid_cands or list(LEAD_MOTIF_STYLES.keys())
+    matching = [k for k in base_pool if LEAD_MOTIF_STYLES[k]["contour"] == contour] if contour else []
+    pool = matching or base_pool
     rng = random.Random(seed ^ 0x4488AACC)
     chosen_id = rng.choice(pool)
     ms = copy.deepcopy(LEAD_MOTIF_STYLES[chosen_id])
@@ -642,6 +660,8 @@ def _build_pad_patterns(
     scale_pcs: set[int],
     root_pc: int,
     prog_degrees: list[int],
+    rootless: bool = False,
+    sustain_8beat: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Build diatonic Warm Pad patterns (16-bar main + 8-bar turnaround) aligned to prog_degrees."""
     deg = _scale_degrees(scale_pcs, root_pc)
@@ -657,9 +677,18 @@ def _build_pad_patterns(
         c_sev = _pc_to_midi(deg[(d_idx + 6) % 7], 4)
         if c_sev < c_fifth:
             c_sev += 12
+        if sustain_8beat:
+            # Deadline technique: 3 notes, 8-beat sustain
+            voices = (c_root, c_third, c_fifth)
+        elif rootless:
+            # Trial candidate: rootless inversion (3rd/5th/7th/9th) leaving low root to bass
+            c_ninth = _pc_to_midi(deg[(d_idx + 1) % 7], 5)
+            voices = (c_third, c_fifth, c_sev, c_ninth)
+        else:
+            voices = (c_root, c_third, c_fifth, c_sev)
         return [
             {"pitch": midi_to_pitch(m), "start_beat": round(start_beat, 3), "duration_beat": 7.8, "velocity": vel}
-            for m in (c_root, c_third, c_fifth, c_sev)
+            for m in voices
         ]
 
     pad_main_notes: list[dict[str, Any]] = []
@@ -934,11 +963,19 @@ def _build_arrangement_from_plan(
     root_pc: int,
     prog_degrees: list[int],
     piano_mode: str,
+    pad_rootless: bool = False,
+    pad_sustain_8beat: bool = False,
 ) -> None:
     """Rebuild patterns and arrangement.pattern_clips according to the selected arrangement_plan."""
     pat_map: dict[str, dict[str, Any]] = {p["id"]: p for p in proj.get("patterns", []) if p.get("id")}
     pat_piano_brk, pat_piano_bld = _build_piano_patterns(scale_pcs, root_pc, piano_mode, prog_degrees=prog_degrees)
-    pat_pad_main, pat_pad_turn = _build_pad_patterns(scale_pcs, root_pc, prog_degrees)
+    pat_pad_main, pat_pad_turn = _build_pad_patterns(
+        scale_pcs,
+        root_pc,
+        prog_degrees,
+        rootless=pad_rootless,
+        sustain_8beat=pad_sustain_8beat,
+    )
     pat_map["pat_piano_brk"] = pat_piano_brk
     pat_map["pat_piano_bld"] = pat_piano_bld
     pat_map["pat_pad_am"] = pat_pad_main
@@ -1117,10 +1154,17 @@ def _build_arrangement_from_plan(
 def _inject_transition_fx_and_automation(
     proj: dict[str, Any],
     plan: dict[str, Any],
+    fx_profile: dict[str, Any] | None = None,
 ) -> None:
     """Add transition FX channels/audio_clips, drop-head kick layer, and Lead Automation clips."""
     sections = plan.get("sections", [])
     total_bars = int(plan.get("total_bars", 128))
+    fx_prof = fx_profile or {}
+    rev_base = float(fx_prof.get("reverb_base", 0.45))
+    rev_break = float(fx_prof.get("reverb_break", 0.65))
+    rev_drop = float(fx_prof.get("reverb_drop", 0.42))
+    cutoff_curve = str(fx_prof.get("cutoff_curve", "exponential_late"))
+    build_tension = 0.35 if cutoff_curve == "exponential_late" else (0.15 if cutoff_curve == "tight_gate_snap" else 0.25)
 
     # 1. Transition FX sample channels (real FL Studio 2026 factory samples)
     rev_path = r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Packs\SFX\FX Reverse Series.wav"
@@ -1227,7 +1271,7 @@ def _inject_transition_fx_and_automation(
 
     # 3. Lead Filter Cutoff & Reverb Mix Automation clips
     cutoff_points: list[dict[str, Any]] = [{"beat": 0.0, "value": 0.25, "tension": 0.0}]
-    reverb_points: list[dict[str, Any]] = [{"beat": 0.0, "value": 0.45, "tension": 0.0}]
+    reverb_points: list[dict[str, Any]] = [{"beat": 0.0, "value": rev_base, "tension": 0.0}]
     for sec in sections:
         skind = str(sec.get("kind", ""))
         sbar = int(sec.get("start_bar", 1))
@@ -1236,18 +1280,18 @@ def _inject_transition_fx_and_automation(
         b_end = float((sbar + sbars - 1) * 4)
         if skind == "breakdown":
             cutoff_points.append({"beat": b_start, "value": 0.30, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": 0.65, "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": rev_break, "tension": 0.0})
         elif skind == "buildup":
-            cutoff_points.append({"beat": b_start, "value": 0.35, "tension": 0.2})
+            cutoff_points.append({"beat": b_start, "value": 0.35, "tension": build_tension})
             cutoff_points.append({"beat": max(b_start + 1.0, b_end - 2.0), "value": 0.88, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": 0.70, "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": min(0.80, rev_break + 0.05), "tension": 0.0})
         elif skind in ("drop1", "drop2"):
             cutoff_points.append({"beat": b_start, "value": 1.0, "tension": 0.0})
             cutoff_points.append({"beat": max(b_start + 1.0, b_end - 4.0), "value": 0.94, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": 0.42, "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": rev_drop, "tension": 0.0})
         elif skind in ("outro_groove", "outro"):
             cutoff_points.append({"beat": b_start, "value": 0.45, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": 0.35, "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": max(0.30, rev_base - 0.10), "tension": 0.0})
             break
 
     # Deduplicate monotonic beats
@@ -1318,8 +1362,11 @@ def apply_variation_and_manifest(
     seed: int,
     take_idx: int | None = None,
     prev_main_lead_timbre: str | None = None,
+    manifest_data: dict[str, Any] | None = None,
+    exclude_archetypes: set[str] | list[str] | None = None,
+    prev_archetype: str | None = None,
 ) -> dict[str, Any]:
-    """Apply arrangement plan, chord progression, rhythm/motif branching, lead role separation, and Manifest standards."""
+    """Apply arrangement archetype, plan, chord/rhythm/motif branching, lead role separation, and Manifest standards."""
     rng = random.Random(seed)
     proj = copy.deepcopy(base_project)
     proj.setdefault("meta", {})["title"] = spec.get("title", proj.get("meta", {}).get("title", "Aurora Ascent"))
@@ -1338,22 +1385,62 @@ def apply_variation_and_manifest(
     deg = _scale_degrees(scale_pcs, root_pc)
 
     eff_take = 1 if take_idx is None else take_idx
+    # 0. Select Arrangement Archetype (Manifest-derived) BEFORE structural/note generation
+    archetype, arch_reason = select_arrangement_archetype(
+        spec,
+        seed=seed,
+        exclude_archetypes=exclude_archetypes,
+        prev_archetype=prev_archetype,
+    )
+    manifest_rule_keys = resolve_manifest_rule_keys(archetype, manifest_data)
+    trial_overrides = copy.deepcopy(archetype.get("trial_overrides", {}))
+    fx_profile = copy.deepcopy(archetype.get("fx_profile", {}))
+
     # 1. Select Arrangement Plan, Chord Progression, Rhythm Style, Lead Motif Style BEFORE note generation
-    plan, plan_reason = select_arrangement_plan(spec, seed=seed, take_idx=take_idx)
-    prog, prog_reason = select_chord_progression(spec, seed=seed, take_idx=eff_take, target_key=target_key)
-    rhythm_style, rhythm_reason = select_rhythm_pattern(spec, seed=seed, take_idx=eff_take)
-    motif_style, motif_reason = select_lead_motif_style(spec, seed=seed, take_idx=eff_take)
+    plan, plan_reason = select_arrangement_plan(
+        spec,
+        seed=seed,
+        take_idx=take_idx,
+        candidate_ids=archetype.get("arrangement_plan_candidates"),
+    )
+    prog, prog_reason = select_chord_progression(
+        spec,
+        seed=seed,
+        take_idx=eff_take,
+        target_key=target_key,
+        candidate_ids=archetype.get("chord_progression_candidates"),
+    )
+    rhythm_style, rhythm_reason = select_rhythm_pattern(
+        spec,
+        seed=seed,
+        take_idx=eff_take,
+        candidate_ids=archetype.get("rhythm_pattern_candidates"),
+    )
+    motif_style, motif_reason = select_lead_motif_style(
+        spec,
+        seed=seed,
+        take_idx=eff_take,
+        candidate_ids=archetype.get("lead_motif_candidates"),
+    )
 
     prog_degrees = prog["degrees"]
     rhythm_mode = rhythm_style["id"]
     contour = str(spec.get("lead_topline_contour", motif_style["contour"]))
-    lead_dur_scale = min(1.0, float(spec.get("lead_duration_scale", 0.9)))
-    arp_mode = str(spec.get("arp_pattern_mode", "octave_jump"))
-    piano_mode = str(spec.get("piano_motif_mode", "spread"))
-    arp_cutoff_base = max(140, min(175, int(spec.get("arp_cutoff_base", 158))))
+    lead_dur_scale = min(1.0, float(spec.get("lead_duration_scale", archetype.get("lead_duration_scale", 0.9))))
+    arp_mode = str(spec.get("arp_pattern_mode", archetype.get("arp_pattern_mode", "octave_jump")))
+    piano_mode = str(spec.get("piano_motif_mode", archetype.get("piano_motif_mode", "spread")))
+    arp_cutoff_base = max(140, min(175, int(spec.get("arp_cutoff_base", archetype.get("arp_cutoff_base", 158)))))
     mid_vel_target = max(94, min(112, int(spec.get("mid_bass_vel_target", 103))))
     sub_vel_target = max(112, min(118, int(spec.get("sub_bass_vel_target", 114))))
 
+    proj["meta"]["arrangement_archetype_id"] = archetype["id"]
+    proj["meta"]["arrangement_archetype_name"] = archetype["name"]
+    proj["meta"]["arrangement_archetype_reason"] = arch_reason
+    proj["meta"]["arrangement_archetype_description"] = archetype["description"]
+    proj["meta"]["lead_role_profile"] = archetype.get("lead_role_profile", "default")
+    proj["meta"]["fx_profile"] = fx_profile
+    proj["meta"]["manifest_rules_applied"] = manifest_rule_keys
+    proj["meta"]["trial_overrides_applied"] = [k for k, v in trial_overrides.items() if v]
     proj["meta"]["arrangement_plan"] = plan
     proj["meta"]["arrangement_plan_reason"] = plan_reason
     proj["meta"]["chord_progression_id"] = prog["id"]
@@ -1366,11 +1453,15 @@ def apply_variation_and_manifest(
     proj["meta"]["lead_motif_style"] = motif_style["id"]
     proj["meta"]["lead_motif_reason"] = motif_reason
 
+    pref_preset = None if spec.get("legacy_fixed_arrangement") else archetype.get("main_lead_preset")
+    pref_label = None if spec.get("legacy_fixed_arrangement") else archetype.get("main_lead_label")
     timbre_id, main_preset, main_ch_name, timbre_reason = choose_main_lead_timbre(
         spec,
         target_key,
         contour,
         prev_main_lead_timbre=prev_main_lead_timbre,
+        preferred_synth_preset=pref_preset,
+        preferred_synth_label=pref_label,
     )
     proj["meta"]["main_lead_timbre"] = timbre_id
     proj["meta"]["main_lead_preset"] = main_preset
@@ -1421,10 +1512,19 @@ def apply_variation_and_manifest(
     proj["channels"] = [ch for ch in proj.get("channels", []) if ch.get("id") in instantiated_ids]
 
     # Build arrangement clips and patterns from the selected arrangement plan
-    _build_arrangement_from_plan(proj, plan, scale_pcs, root_pc, prog_degrees, piano_mode)
+    _build_arrangement_from_plan(
+        proj,
+        plan,
+        scale_pcs,
+        root_pc,
+        prog_degrees,
+        piano_mode,
+        pad_rootless=bool(trial_overrides.get("pad_rootless_open")),
+        pad_sustain_8beat=bool(trial_overrides.get("pad_sustain_8beat")),
+    )
 
-    arp_density = float(spec.get("arp_density", 1.0))
-    lead_gate_density = min(0.85, float(spec.get("lead_gate_density", 0.80)))
+    arp_density = float(spec.get("arp_density", archetype.get("arp_density", 1.0)))
+    lead_gate_density = min(0.85, float(spec.get("lead_gate_density", archetype.get("lead_gate_density", 0.80))))
 
     for pat in proj.get("patterns", []):
         pid = str(pat.get("id", ""))
@@ -1525,6 +1625,10 @@ def apply_variation_and_manifest(
                             delta -= 2
                         elif motif_id == "syncopated_stab_hook" and (bar_in_pat in (2, 3, 10, 11)):
                             delta += 4
+                        if trial_overrides.get("motif_terminal_variation") and (bar_in_pat in (3, 7, 11, 15)):
+                            delta += 2
+                        if trial_overrides.get("peak_note_rarity") and (bar_in_pat not in (7, 14, 15)) and (m + delta > 79):
+                            delta -= 12
                     elif cid == "ch_lead2":
                         delta -= 7  # Counter-line sits below Main Lead
                     elif cid == "ch_lead3":
@@ -1536,6 +1640,8 @@ def apply_variation_and_manifest(
                             delta += 12
                         elif arp_mode == "fifth_accent" and (idx % 4 == 2):
                             delta += 7
+                        if trial_overrides.get("arp_octave_layer_drop2") and pid == "pat_arp_drop" and bar_in_pat >= 8 and (idx % 4 == 0):
+                            delta += 12
 
                     snapped = snap_to_scale(m + delta, scale_pcs)
                     if role_spec:
@@ -1599,7 +1705,8 @@ def apply_variation_and_manifest(
                     note["velocity"] = max(55, min(127, int(note["velocity"]) + rng.randint(-6, 6)))
 
                 if cid == "ch_arp":
-                    note["cutoff"] = max(140, min(175, arp_cutoff_base + rng.randint(-12, 12)))
+                    poly_boost = 6 if (trial_overrides.get("arp_3note_polymeter") and idx % 3 == 0) else 0
+                    note["cutoff"] = max(140, min(175, arp_cutoff_base + poly_boost + rng.randint(-12, 12)))
                 elif "sub_bass" in cid:
                     note["cutoff"] = max(160, min(190, 175 + rng.randint(-10, 10)))
                 elif cid in ("ch_lead1", "ch_lead2", "ch_lead3"):
@@ -1731,7 +1838,7 @@ def apply_variation_and_manifest(
                     ]
 
     # Inject Transition FX (reverse cymbal, drop impact/crash, drop kick) & Lead Automation clips
-    _inject_transition_fx_and_automation(proj, plan)
+    _inject_transition_fx_and_automation(proj, plan, fx_profile=fx_profile)
 
     return proj
 
@@ -2196,6 +2303,8 @@ def generate_track_json_with_gemini(
     seed: int = 0,
     manifest_data: dict[str, Any] | None = None,
     prev_main_lead_timbre: str | None = None,
+    exclude_archetypes: set[str] | list[str] | None = None,
+    prev_archetype: str | None = None,
 ) -> tuple[dict[str, Any], str, str]:
     """Generate a compact musical variation spec via Gemini API and apply to base_project."""
     api_key = (os.environ.get("GEMINI_API_KEY_DSP") or os.environ.get("GEMINI_API_KEY", "")).strip()
@@ -2259,6 +2368,9 @@ def generate_track_json_with_gemini(
                         seed,
                         take_idx=index,
                         prev_main_lead_timbre=prev_main_lead_timbre,
+                        manifest_data=manifest_data,
+                        exclude_archetypes=exclude_archetypes,
+                        prev_archetype=prev_archetype,
                     )
                     return proj, f"Gemini API ({model_name})", ""
                 fallback_reason = "gemini_invalid_spec_structure"
@@ -2273,12 +2385,7 @@ def generate_track_json_with_gemini(
         "bpm": rng.choice([138, 138, 140]),
         "key": rng.choice(["Am", "Fm", "Dm", "Gm"]),
         "pitch_shift": rng.choice([-4, -2, 2, 3, 5]),
-        "lead_topline_contour": rng.choice(["arch", "ascending", "call_response"]),
         "lead_rhythm_shift_beats": rng.choice([-0.25, 0.25, 0.5]),
-        "lead_duration_scale": rng.choice([0.8, 0.9, 1.0]),
-        "arp_pattern_mode": rng.choice(["octave_jump", "fifth_accent", "syncopated"]),
-        "piano_motif_mode": rng.choice(["voicing_lift", "broken_arp", "spread"]),
-        "arp_cutoff_base": rng.randint(145, 170),
         "mid_bass_vel_target": rng.randint(96, 108),
         "sub_bass_vel_target": 114,
     }
@@ -2288,6 +2395,9 @@ def generate_track_json_with_gemini(
         seed,
         take_idx=index,
         prev_main_lead_timbre=prev_main_lead_timbre,
+        manifest_data=manifest_data,
+        exclude_archetypes=exclude_archetypes,
+        prev_archetype=prev_archetype,
     )
     return proj, "Structured Variation Fallback (Aurora Ascent Spec)", fallback_reason
 
@@ -2301,6 +2411,8 @@ def run_generator(
     stem_override: str | None = None,
     reference_structures: list[dict[str, Any]] | None = None,
     prev_main_lead_timbre: str | None = None,
+    exclude_archetypes: set[str] | list[str] | None = None,
+    prev_archetype: str | None = None,
 ) -> tuple[pathlib.Path, dict[str, Any], pathlib.Path]:
     """Run one generation pass (JSON -> FLP) and return (flp_path, report_meta, json_path)."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -2308,6 +2420,18 @@ def run_generator(
     stem = stem_override or f"aurora_ascent_cr_t{take_idx:02d}_s{seed}"
     json_path = work_dir / f"{stem}.json"
     flp_path = work_dir / f"{stem}.flp"
+
+    merged_excludes = set(exclude_archetypes or ())
+    eff_prev_archetype = prev_archetype
+    if reference_structures:
+        for ref_s in reference_structures:
+            ref_arch = str(ref_s.get("arrangement_archetype_id", "")).strip()
+            if ref_arch and ref_arch != "unknown":
+                merged_excludes.add(ref_arch)
+        if not eff_prev_archetype:
+            last_arch = str(reference_structures[-1].get("arrangement_archetype_id", "")).strip()
+            if last_arch and last_arch != "unknown":
+                eff_prev_archetype = last_arch
 
     eff_seed = seed
     reroll_count = 0
@@ -2324,6 +2448,8 @@ def run_generator(
             seed=cand_seed,
             manifest_data=manifest_data,
             prev_main_lead_timbre=prev_main_lead_timbre,
+            exclude_archetypes=merged_excludes,
+            prev_archetype=eff_prev_archetype,
         )
         eff_seed = cand_seed
         if reference_structures:
@@ -2382,6 +2508,13 @@ def run_generator(
         "main_lead_timbre": meta_info.get("main_lead_timbre", "synth"),
         "main_lead_preset": meta_info.get("main_lead_preset", "Sytrus_Lead_FatSaw.fst"),
         "main_lead_timbre_reason": meta_info.get("main_lead_timbre_reason", ""),
+        "arrangement_archetype_id": meta_info.get("arrangement_archetype_id", "unknown"),
+        "arrangement_archetype_name": meta_info.get("arrangement_archetype_name", "unknown"),
+        "arrangement_archetype_reason": meta_info.get("arrangement_archetype_reason", ""),
+        "lead_role_profile": meta_info.get("lead_role_profile", "default"),
+        "fx_profile": meta_info.get("fx_profile", {}),
+        "manifest_rules_applied": meta_info.get("manifest_rules_applied", {}),
+        "trial_overrides_applied": meta_info.get("trial_overrides_applied", []),
         "arrangement_plan": meta_info.get("arrangement_plan", {}),
         "arrangement_plan_reason": meta_info.get("arrangement_plan_reason", ""),
         "chord_progression_id": meta_info.get("chord_progression_id", "unknown"),
@@ -2598,6 +2731,11 @@ def main() -> None:
         print(f"[WARN] {state_warning}")
 
     batch_md5s: set[str] = set()
+    batch_archetypes: set[str] = set()
+    prev_archetype: str | None = (
+        str(recent_structures[-1].get("arrangement_archetype_id", "")).strip() or None
+        if recent_structures else None
+    )
     prev_main_lead_timbre: str | None = None
     for i in range(1, track_count + 1):
         base_stem = f"aurora_ascent_cr_{batch_id}_t{i:02d}"
@@ -2623,6 +2761,8 @@ def main() -> None:
                 stem_override=stem,
                 reference_structures=recent_structures,
                 prev_main_lead_timbre=prev_main_lead_timbre,
+                exclude_archetypes=batch_archetypes,
+                prev_archetype=prev_archetype,
             )
             md5_hex = calc_md5(flp_path)
             if md5_hex not in known_md5s and md5_hex not in batch_md5s:
@@ -2634,6 +2774,10 @@ def main() -> None:
 
         batch_md5s.add(md5_hex)
         known_md5s.add(md5_hex)
+        chosen_arch = str(report_meta.get("arrangement_archetype_id", "")).strip()
+        if chosen_arch and chosen_arch != "unknown":
+            batch_archetypes.add(chosen_arch)
+            prev_archetype = chosen_arch
         prev_main_lead_timbre = str(report_meta.get("main_lead_timbre", "synth"))
         cur_sig = report_meta.get("structure_signature")
         if isinstance(cur_sig, dict):

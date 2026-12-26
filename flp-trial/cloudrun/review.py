@@ -243,9 +243,28 @@ def build_report_md(
     ch_bars = sig.get("channel_active_bars", {})
     ch_bars_str = ", ".join(f"{k}={v}b" for k, v in ch_bars.items()) if ch_bars else "n/a"
 
+    arch_id = rm.get("arrangement_archetype_id") or meta.get("arrangement_archetype_id") or "unknown"
+    arch_name = rm.get("arrangement_archetype_name") or meta.get("arrangement_archetype_name") or "unknown"
+    arch_reason = rm.get("arrangement_archetype_reason") or meta.get("arrangement_archetype_reason") or "n/a"
+    lead_profile = rm.get("lead_role_profile") or meta.get("lead_role_profile") or "n/a"
+    fx_prof = rm.get("fx_profile") or meta.get("fx_profile") or {}
+    fx_prof_str = (
+        f"cutoff={fx_prof.get('cutoff_curve', 'n/a')}, "
+        f"reverb(base/break/drop)={fx_prof.get('reverb_base', 'n/a')}/{fx_prof.get('reverb_break', 'n/a')}/{fx_prof.get('reverb_drop', 'n/a')}"
+        if fx_prof else "n/a"
+    )
+    m_rules = rm.get("manifest_rules_applied") or meta.get("manifest_rules_applied") or {}
+    confirmed_rules = m_rules.get("confirmed", [])
+    trial_rules = m_rules.get("trial", [])
+    trial_overrides = rm.get("trial_overrides_applied") or meta.get("trial_overrides_applied") or []
+
     lines.extend([
         "",
         "## 構成分岐 & 多様性判定",
+        f"- **編曲タイプ (Archetype)**: `{arch_id}` ({arch_name}) — {arch_reason}",
+        f"- **リード役割プロファイル**: `{lead_profile}` / **FX・Automation方針**: {fx_prof_str}",
+        f"- **適用Manifestルール (合意事項)**: {', '.join(f'`{r}`' for r in confirmed_rules) if confirmed_rules else 'none'}",
+        f"- **適用Manifestルール (試験候補)**: {', '.join(f'`{r}`' for r in trial_rules) if trial_rules else 'none'} (適用パラメータ: {', '.join(f'`{t}`' for t in trial_overrides) if trial_overrides else 'none'})",
         f"- **構成プラン**: `{plan_id}` (total={arr_plan.get('total_bars', 'n/a')} bars, drops={arr_plan.get('drop_count', 'n/a')}, reason={rm.get('arrangement_plan_reason', meta.get('arrangement_plan_reason', 'n/a'))})",
         f"- **セクション順序・小節数**: {sec_summary}",
         f"- **区間割り当て**: piano={arr_plan.get('piano_sections', 'n/a')}, pad={arr_plan.get('pad_sections', 'n/a')}, lead={arr_plan.get('lead_sections', 'n/a')}",

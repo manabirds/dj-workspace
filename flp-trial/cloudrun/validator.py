@@ -265,6 +265,7 @@ def compute_structure_signature(proj: dict, flp_stats: dict | None = None) -> di
             "hat": hat_n,
             "other_perc": perc_n,
         },
+        "arrangement_archetype_id": meta.get("arrangement_archetype_id", "unknown"),
         "arrangement_plan_id": plan.get("id", "unknown"),
         "chord_progression_id": meta.get("chord_progression_id", "unknown"),
         "rhythm_pattern_mode": meta.get("rhythm_pattern_mode", "unknown"),
@@ -374,6 +375,7 @@ def compare_structure_diversity(current_sig: dict, reference_sigs: list[dict]) -
         "structure_identical": struct_identical_prev or struct_identical_any,
         "combo_identical": combo_identical_prev or combo_identical_any,
         "current_combo": {
+            "arrangement_archetype_id": current_sig.get("arrangement_archetype_id", "unknown"),
             "arrangement_plan_id": cur_combo[0],
             "chord_progression_id": cur_combo[1],
             "rhythm_pattern_mode": cur_combo[2],
