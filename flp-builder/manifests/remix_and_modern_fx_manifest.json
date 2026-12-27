@@ -16,5 +16,15 @@
       "パッドは浅めにダッキングする",
       "要素別ダッキング量は試走で実測して決める"
     ]
+  },
+  "trial_candidates_2026_12_27_1831": {
+    "303_single_saw_ladder_accent_slide_16bar_build": {
+      "evidence_status": "consensus_leaning",
+      "scope": "non_classic_only"
+    },
+    "dark_forest_fm_squelch": {
+      "evidence_status": "consensus_leaning",
+      "scope": "non_classic_only"
+    }
   }
 }
