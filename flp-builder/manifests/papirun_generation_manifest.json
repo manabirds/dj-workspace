@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.67.0",
+  "version": "0.68.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1331,6 +1331,32 @@
     "kick_bass_phase_alignment": {
       "evidence_status": "consensus_leaning",
       "description": "キック・ベース位相整合。極性反転＋0.5〜1ms微調整＋ベース位相RAND=0固定。"
+    }
+  },
+  "trial_candidates_2026_12_26_2124": {
+    "bpm_predelay_room_hall_split": {
+      "evidence_status": "consensus_leaning",
+      "description": "BPM連動プリディレイ＋Room/Hall 2系統分離の原則分のみ。"
+    },
+    "reverse_reverb_end_align_fx_gain_staging": {
+      "evidence_status": "consensus_leaning"
+    },
+    "double_offbeat_breakdown_reese": {
+      "evidence_status": "consensus_leaning",
+      "description": "サイドチェインは別枠。"
+    }
+  },
+  "trial_candidates_2026_12_27_0831": {
+    "closed_hat16_velocity_hierarchy_swing": {
+      "evidence_status": "consensus_leaning",
+      "description": "数値は単独主張寄りのため固定値にしない。"
+    },
+    "clap_transient_separation_haas": {
+      "evidence_status": "consensus_leaning",
+      "description": "モノラル位相確認必須。"
+    },
+    "perc_pan_band_separation_ride16": {
+      "evidence_status": "consensus_leaning"
     }
   }
 }
