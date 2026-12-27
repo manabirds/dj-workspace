@@ -8,7 +8,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
-from build_flp import parse_flp_events  # noqa: E402
+from build_flp import NOTE_STRUCT, parse_flp_events  # noqa: E402
+from build_midi import pitch_to_midi  # noqa: E402
 from sample_guard import audit_and_remediate_flp_bytes, load_samples_manifest  # noqa: E402
 
 
@@ -270,6 +271,8 @@ def compute_structure_signature(proj: dict, flp_stats: dict | None = None) -> di
         "chord_progression_id": meta.get("chord_progression_id", "unknown"),
         "rhythm_pattern_mode": meta.get("rhythm_pattern_mode", "unknown"),
         "lead_motif_style": meta.get("lead_motif_style", "unknown"),
+        "is_blueprint_mode": bool(meta.get("is_blueprint_mode", False)),
+        "motif": (meta.get("blueprint") or {}).get("motif"),
     }
 
 
@@ -391,4 +394,61 @@ def compare_structure_diversity(current_sig: dict, reference_sigs: list[dict]) -
             "channel_active_bars_delta": ch_deltas,
             "drum_roles_delta": drum_deltas,
         },
+    }
+
+
+def validate_blueprint_vs_flp(blueprint: dict, flp_path: pathlib.Path) -> dict:
+    """Verify that the actual FLP binary matches the Blueprint's section bars and motif pitch sequence."""
+    raw = flp_path.read_bytes()
+    _, ppq, events = parse_flp_events(raw)
+
+    playlist_events = [val for eid, val in events if eid == 233]
+    max_tick = 0
+    for v in playlist_events:
+        for off in range(0, len(v) - 87, 88):
+            pos_ticks, _, _, length_ticks = struct.unpack_from("<IHHI", v, off)
+            max_tick = max(max_tick, pos_ticks + length_ticks)
+    flp_total_bars = round(max_tick / (4.0 * ppq), 2) if ppq > 0 else 0.0
+
+    bp_sections = blueprint.get("sections", [])
+    bp_total_bars = sum(int(s.get("bars", 0)) for s in bp_sections)
+    section_bars_match = bp_total_bars > 0 and abs(flp_total_bars - bp_total_bars) <= 0.1
+
+    # Extract all MIDI pitches from EID 224 note events in the FLP binary
+    flp_midis: list[int] = []
+    for eid, val in events:
+        if eid == 224:
+            for off in range(0, len(val) - (NOTE_STRUCT.size - 1), NOTE_STRUCT.size):
+                unpacked = NOTE_STRUCT.unpack_from(val, off)
+                flp_midis.append(int(unpacked[4]))
+
+    flp_midi_set = set(flp_midis)
+    motif_pitches = list((blueprint.get("motif") or {}).get("pitches", []))
+    expected_midis = [pitch_to_midi(str(p)) for p in motif_pitches]
+    matched_count = sum(1 for m in expected_midis if m in flp_midi_set)
+    motif_match_pct = round((matched_count / len(expected_midis)) * 100.0, 1) if expected_midis else 0.0
+
+    # Also check contiguous or subsequence presence of the motif pitch sequence in FLP notes
+    subseq_found = False
+    if expected_midis and flp_midis:
+        idx_e = 0
+        for m in flp_midis:
+            if m == expected_midis[idx_e]:
+                idx_e += 1
+                if idx_e == len(expected_midis):
+                    subseq_found = True
+                    break
+
+    motif_match = bool(expected_midis) and matched_count == len(expected_midis) and subseq_found
+    return {
+        "pass": bool(section_bars_match and motif_match),
+        "section_bars_blueprint": bp_total_bars,
+        "section_bars_flp": flp_total_bars,
+        "section_bars_match": section_bars_match,
+        "motif_pitches_expected": motif_pitches,
+        "motif_matched_count": matched_count,
+        "motif_total_count": len(expected_midis),
+        "motif_match_pct": motif_match_pct,
+        "motif_sequence_present": subseq_found,
+        "motif_match": motif_match,
     }

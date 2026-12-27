@@ -66,7 +66,10 @@ def build_report_md(
     drop_tr_ok = bool(drop_tr.get("pass", True)) if drop_tr else True
     div_check = rm.get("diversity_check", {})
     div_identical = bool(div_check.get("identical_to_previous") or div_check.get("identical_to_any"))
-    if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok:
+    is_bp_mode = bool(rm.get("is_blueprint_mode", meta.get("is_blueprint_mode", False)))
+    bp_match = rm.get("blueprint_flp_match", {})
+    bp_match_ok = bool(bp_match.get("pass", True)) if (is_bp_mode and bp_match) else True
+    if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok or not bp_match_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
     elif div_identical:
         status = "WARN / FAIL (構成または組み合わせ完全一致を検出)"
@@ -86,13 +89,18 @@ def build_report_md(
     sample_ok = bool(stats.get("sample_check_pass", sample_missing == 0))
     sample_str = f"参照={sample_total}件 / 欠落={sample_missing}件 ({'PASS' if sample_ok else 'FAIL'})"
 
+    mode_tag = (
+        "設計図方式 (blueprint_v1)"
+        if is_bp_mode
+        else ("非設計図方式 / fallback" if "fallback" in source_mode.lower() else "現行方式 / legacy")
+    )
     lines = [
         f"# 検証レポート: {track_name}",
         "",
         f"- **生成日時**: {now}",
         f"- **実行ID (Execution ID)**: `{rm.get('execution_id', 'unknown')}` (batch_id=`{rm.get('batch_id', 'unknown')}`)",
         f"- **対象FLP**: `{rm.get('flp_filename', f'{track_name}.flp')}`",
-        f"- **生成方式**: {source_mode}",
+        f"- **生成方式**: {source_mode} [{mode_tag}]",
         f"- **fallback_reason**: {rm.get('fallback_reason') or 'none'}",
         f"- **Manifest証跡**: {manifest_trace_str}",
         f"- **manifest_source**: {manifest_source}",
@@ -221,6 +229,26 @@ def build_report_md(
         f"- **ドロップ頭キック重ね (Drop Kick)**: {dk_bars or 'none'} (`C2` @ beat 0.0 + `ch_kick_dsp`)",
         f"- **トランジションFX素材欠落検証**: {sample_str}",
     ])
+
+    vst_routing = rm.get("vst_routing") or meta.get("vst_routing") or {}
+    if vst_routing:
+        inv_avail = bool(vst_routing.get("inventory_available"))
+        inv_reason = vst_routing.get("inventory_reason", "unknown")
+        v_count = vst_routing.get("verified_count", 0)
+        v_names = ", ".join(vst_routing.get("verified_plugins", [])) or "none"
+        lines.extend([
+            "",
+            "## VSTインベントリ & 動的ルーティング検証",
+            f"- **VSTインベントリ状態**: available={inv_avail} (reason=`{inv_reason}`, verified={v_count}件: `{v_names}`)",
+        ])
+        for r_name, r_info in (vst_routing.get("roles") or {}).items():
+            sel = r_info.get("selected_plugin", "n/a")
+            src = r_info.get("selected_source", "n/a")
+            fb = r_info.get("fallback_used", True)
+            fb_reason = r_info.get("fallback_reason") or "none"
+            lines.append(
+                f"- **VSTルーティング (`{r_name}`)**: `{sel}` (source=`{src}`, fallback=`{fb}`, reason=`{fb_reason}`)"
+            )
     if lrm_channels:
         lines.extend([
             "",
@@ -284,6 +312,36 @@ def build_report_md(
         ])
         for dw in div_check.get("warnings", []):
             lines.append(f"- **多様性警告**: {dw}")
+
+    bp_data = rm.get("blueprint") or meta.get("blueprint") or {}
+    motif_sim = rm.get("motif_similarity", {})
+    lines.extend([
+        "",
+        "## 設計図方式 & モチーフ駆動検証",
+        f"- **設計図方式**: {'YES (blueprint_v1 / テンプレートからは音色・ミキサー設定のみ借用)' if is_bp_mode else f'NO ({mode_tag})'}",
+    ])
+    if is_bp_mode and bp_data:
+        bp_motif = bp_data.get("motif", {})
+        bp_rules = bp_data.get("manifest_rules_used", [])
+        sim_str = (
+            f"{motif_sim.get('similarity_pct', 'n/a')}% "
+            f"(音程一致={motif_sim.get('interval_match_pct', 'n/a')}%, "
+            f"リズム一致={motif_sim.get('rhythm_match_pct', 'n/a')}%)"
+            if motif_sim.get("has_reference")
+            else "BASELINE (直近比較対象なし)"
+        )
+        lines.extend([
+            f"- **使用Manifestルールキー**: {', '.join(f'`{r}`' for r in bp_rules) if bp_rules else 'none'}",
+            f"- **モチーフ音高列**: `{bp_motif.get('pitches', [])}` (contour=`{bp_motif.get('contour', 'n/a')}`, rest_windows=`{bp_motif.get('rest_windows', [])}`)",
+            f"- **直近曲とのモチーフ類似度**: {sim_str}",
+        ])
+        if bp_match:
+            lines.extend([
+                f"- **設計図 vs FLP実体 (セクション小節数)**: 設計図={bp_match.get('section_bars_blueprint', '?')}b / FLP={bp_match.get('section_bars_flp', '?')}b ({'PASS' if bp_match.get('section_bars_match') else 'FAIL'})",
+                f"- **設計図 vs FLP実体 (モチーフ音高列)**: 一致={bp_match.get('motif_matched_count', 0)}/{bp_match.get('motif_total_count', 0)} ({bp_match.get('motif_match_pct', 0)}%, seq={bp_match.get('motif_sequence_present', False)}, {'PASS' if bp_match.get('motif_match') else 'FAIL'})",
+            ])
+    else:
+        lines.append("- **注記**: この曲は設計図方式（blueprint_v1）ではなく、従来方式またはfallbackで生成されました。")
 
     lines.extend([
         "",

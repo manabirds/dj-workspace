@@ -1,0 +1,2333 @@
+{
+  "osc1_octave": {
+    "raw_value": 0.5,
+    "range": [
+      -4.0,
+      4.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_semitones": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_finetune": {
+    "raw_value": 0.5,
+    "range": [
+      -50.0,
+      50.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_volume": {
+    "raw_value": 0.8333333134651184,
+    "range": [
+      -60.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_wavetble_position": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_detune": {
+    "raw_value": 0.20000000298023224,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_position_modulation": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_multi_position": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_wavetable_spread": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_pulsewidth": {
+    "raw_value": 0.5,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_drift": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_vector_x": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_vector_y": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_arpeggiator_speed": {
+    "raw_value": 0.5571437478065491,
+    "range": [
+      1.0,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_step1": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_step2": {
+    "raw_value": 1.0,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_step3": {
+    "raw_value": 0.7916666865348816,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_arpeggiator_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_step3_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_chipnoise": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_exponential_fm": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_fm_pm_amount": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_noise_lowpass": {
+    "raw_value": 1.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc1_noise_highpass": {
+    "raw_value": 0.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_octave": {
+    "raw_value": 0.5,
+    "range": [
+      -4.0,
+      4.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_semitones": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_finetune": {
+    "raw_value": 0.5,
+    "range": [
+      -50.0,
+      50.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_volume": {
+    "raw_value": 0.8333333134651184,
+    "range": [
+      -60.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_sync": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_wavetable_position": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_detune": {
+    "raw_value": 0.20000000298023224,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_position_modulation": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_multi_position": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_wavetable_spread": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_pulsewidth": {
+    "raw_value": 0.5,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_drift": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_vector_x": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_vector_y": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_arpeggiator_speed": {
+    "raw_value": 0.5571437478065491,
+    "range": [
+      1.0,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_step1": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_step2": {
+    "raw_value": 1.0,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_step3": {
+    "raw_value": 0.7916666865348816,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_arpeggiator_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_step3_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_chipnoise": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_exponential_fm": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_fm_pm_amount": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_noise_lowpass": {
+    "raw_value": 1.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc2_noise_highpass": {
+    "raw_value": 0.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_octave": {
+    "raw_value": 0.5,
+    "range": [
+      -4.0,
+      4.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_semitones": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_finetune": {
+    "raw_value": 0.5,
+    "range": [
+      -50.0,
+      50.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_volume": {
+    "raw_value": 0.8333333134651184,
+    "range": [
+      -60.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_sync": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_wavetable_position": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_detune": {
+    "raw_value": 0.20000000298023224,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_position_modulation": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_multi_position": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_wavetable_spread": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_pulsewidth": {
+    "raw_value": 0.5,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_drift": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_vector_x": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_vector_y": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_arpeggiator_speed": {
+    "raw_value": 0.5571437478065491,
+    "range": [
+      1.0,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_step1": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_step2": {
+    "raw_value": 1.0,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_step3": {
+    "raw_value": 0.7916666865348816,
+    "range": [
+      -12.0,
+      12.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_arpeggiator_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_step3_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_chipnoise": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_exponential_fm": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_fm_pm_amount": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_noise_lowpass": {
+    "raw_value": 1.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "osc3_noise_highpass": {
+    "raw_value": 0.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_osc1_input": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_osc2_input": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_osc3_input": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_velocity_amount": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_envelope_amount": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_keyboard_follow": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_gain": {
+    "raw_value": 0.8333333134651184,
+    "range": [
+      -60.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_frequency": {
+    "raw_value": 1.0,
+    "range": [
+      20.0,
+      20000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_resonance": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_saturation": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_sem_transition": {
+    "raw_value": 0.0,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_formant_transition": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_ringmod_amount": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_osc1_input": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_osc2_input": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_osc3_input": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_filter1_input": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_velocity_amount": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_envelope_amount": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_keyboard_follow": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_gain": {
+    "raw_value": 0.8333333134651184,
+    "range": [
+      -60.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_frequency": {
+    "raw_value": 0.5610705018043518,
+    "range": [
+      20.0,
+      20000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_resonance": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_saturation": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_sem_transition": {
+    "raw_value": 0.0,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_formant_transition": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_ringmod_amount": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_velocity_amount": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_envelope_amount": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_keyboard_follow": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_gain": {
+    "raw_value": 0.8333333134651184,
+    "range": [
+      -60.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_frequency": {
+    "raw_value": 0.5610705018043518,
+    "range": [
+      20.0,
+      20000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_resonance": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_saturation": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_sem_transition": {
+    "raw_value": 0.0,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_formant_transition": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter3_ringmod_amount": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "amplifier_velocity": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "amplifier_panorama": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "amplifier_gain": {
+    "raw_value": 0.7142857313156128,
+    "range": [
+      -30.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "distortion_boost": {
+    "raw_value": 0.30000001192092896,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "distortion_drywet": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "ampenv_attack": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "ampenv_decay": {
+    "raw_value": 0.5000003576278687,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "ampenv_sustain": {
+    "raw_value": 0.6709527373313904,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "ampenv_release": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "ampenv_loop": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filterenv_attack": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filterenv_decay": {
+    "raw_value": 0.4674942195415497,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filterenv_sustain": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filterenv_release": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filterenv_loop": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "modenv_attack": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "modenv_decay": {
+    "raw_value": 0.4674942195415497,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "modenv_sustain": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "modenv_release": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "modenv_loop": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "globalenv_attack": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "globalenv_decay": {
+    "raw_value": 0.5000003576278687,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "globalenv_sustain": {
+    "raw_value": 0.6709527373313904,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "globalenv_release": {
+    "raw_value": 0.1212015375494957,
+    "range": [
+      0.001,
+      10.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "globalenv_loop": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo1_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo1_frequency": {
+    "raw_value": 0.4000789523124695,
+    "range": [
+      0.05,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo2_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo2_frequency": {
+    "raw_value": 0.4000789523124695,
+    "range": [
+      0.05,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo3_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo3_frequency": {
+    "raw_value": 0.4000789523124695,
+    "range": [
+      0.05,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo4_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "lfo4_frequency": {
+    "raw_value": 0.4000789523124695,
+    "range": [
+      0.05,
+      100.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter1_to_amplifier": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "filter2_to_amplifier": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "glide": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "master": {
+    "raw_value": 0.6935483813285828,
+    "range": [
+      -50.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "modwheel": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "pitchbend": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "xy_pad_x": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "xy_pad_y": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_pingpong": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_time": {
+    "raw_value": 0.49999991059303284,
+    "range": [
+      0.01,
+      3.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_feedback": {
+    "raw_value": 0.6314639449119568,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_highpass_frequency": {
+    "raw_value": 0.0,
+    "range": [
+      80.0,
+      18000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_ducking": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_dry": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_wet": {
+    "raw_value": 0.8143672943115234,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "delay_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_predelay": {
+    "raw_value": 0.3333333432674408,
+    "range": [
+      20.0,
+      80.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_eq_gain": {
+    "raw_value": 0.5,
+    "range": [
+      -12.0,
+      12.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_eq_freq": {
+    "raw_value": 0.5491005182266235,
+    "range": [
+      100.0,
+      10000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_drywet": {
+    "raw_value": 0.37892913818359375,
+    "range": [
+      0.0,
+      1.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_mid_hall": {
+    "raw_value": 0.1428571492433548,
+    "range": [
+      1.0,
+      8.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_high_freq_damp": {
+    "raw_value": 0.6687403321266174,
+    "range": [
+      1500.0,
+      24000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "reverb_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_frequency": {
+    "raw_value": 0.7330140471458435,
+    "range": [
+      40.0,
+      8000.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_feedback": {
+    "raw_value": 0.25,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_rate": {
+    "raw_value": 0.3781774938106537,
+    "range": [
+      0.05,
+      20.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_amount": {
+    "raw_value": 0.30000001192092896,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "phaser_drywet": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "flanger_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "flanger_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "flanger_rate": {
+    "raw_value": 0.32666152715682983,
+    "range": [
+      0.05,
+      20.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "flanger_feedback": {
+    "raw_value": 0.7999999523162842,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "flanger_amount": {
+    "raw_value": 0.30000001192092896,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "flanger_drywet": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "chorus_reset": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "chorus_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "chorus_rate": {
+    "raw_value": 0.32666152715682983,
+    "range": [
+      0.05,
+      20.0,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "chorus_amount": {
+    "raw_value": 0.4000000059604645,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "chorus_feedback": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "chorus_drywet": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "unison_detune": {
+    "raw_value": 0.3651483654975891,
+    "range": [
+      0.0,
+      0.6,
+      null
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "unison_width": {
+    "raw_value": 0.699999988079071,
+    "range": [
+      0.0,
+      1.0,
+      0.001
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_1_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_2_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_3_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_4_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_5_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_6_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_7_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_8_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_9_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_10_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_11_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_12_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_13_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_14_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_15_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_16_on": {
+    "raw_value": 1.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_1_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_2_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_3_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_4_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_5_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_6_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_7_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_8_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_9_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_10_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_11_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_12_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_13_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_14_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_15_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_16_mod_1": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_1_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_2_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_3_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_4_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_5_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_6_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_7_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_8_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_9_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_10_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_11_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_12_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_13_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_14_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_15_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_16_mod_2": {
+    "raw_value": 0.5,
+    "range": [
+      -1.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_1_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_2_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_3_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_4_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_5_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_6_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_7_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_8_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_9_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_10_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_11_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_12_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_13_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_14_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_15_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_step_16_transpose": {
+    "raw_value": 0.5,
+    "range": [
+      -24.0,
+      24.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arp_mod_transpose": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      0.01
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arpeggiator_on": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "arpeggiator_oneshot": {
+    "raw_value": 0.0,
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  },
+  "bypass": {
+    "raw_value": 0.0,
+    "range": [
+      false,
+      true,
+      1
+    ],
+    "type": "<class 'pedalboard._pedalboard.AudioProcessorParameter'>"
+  }
+}

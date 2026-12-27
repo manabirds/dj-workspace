@@ -1,0 +1,10 @@
+{
+  "inbox_folder_id": "YOUR_JOBS_INBOX_FOLDER_ID",
+  "done_folder_id": "YOUR_JOBS_DONE_FOLDER_ID",
+  "failed_folder_id": "YOUR_JOBS_FAILED_FOLDER_ID",
+  "filename_pattern": "*改修指示書*.md",
+  "work_dir": "C:\\workspace\\bird\\02_artist\\dj-workspace",
+  "local_tmp_dir": "C:\\workspace\\bird\\02_artist\\dj-workspace\\tmp_dj_inbox",
+  "log_file": "C:\\workspace\\bird\\02_artist\\dj-workspace\\logs\\watch_dj_inbox.log",
+  "dry_run": true
+}

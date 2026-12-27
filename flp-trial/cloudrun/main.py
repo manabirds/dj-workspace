@@ -39,14 +39,23 @@ from archetypes import (  # noqa: E402
     resolve_manifest_rule_keys,
     select_arrangement_archetype,
 )
+from blueprint import (  # noqa: E402
+    BLUEPRINT_PROTOTYPE_ARCHETYPE,
+    build_project_from_blueprint,
+    compute_motif_similarity,
+    generate_blueprint_with_gemini,
+    generate_deterministic_blueprint,
+)
 from build_midi import pitch_to_midi  # noqa: E402
 from manifest_loader import load_manifest_with_trace as _load_dynamic_manifest_with_trace  # noqa: E402
 from review import build_report_md  # noqa: E402
 from validator import (  # noqa: E402
     compare_structure_diversity,
     compute_structure_signature,
+    validate_blueprint_vs_flp,
     validate_flp,
 )
+from vst_router import resolve_batch_vst_routing  # noqa: E402
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -2305,12 +2314,65 @@ def generate_track_json_with_gemini(
     prev_main_lead_timbre: str | None = None,
     exclude_archetypes: set[str] | list[str] | None = None,
     prev_archetype: str | None = None,
+    recent_motifs: list[dict[str, Any]] | None = None,
+    generation_mode: str | None = None,
 ) -> tuple[dict[str, Any], str, str]:
-    """Generate a compact musical variation spec via Gemini API and apply to base_project."""
+    """Generate a compact musical variation spec or Blueprint via Gemini API."""
     api_key = (os.environ.get("GEMINI_API_KEY_DSP") or os.environ.get("GEMINI_API_KEY", "")).strip()
     fallback_reason = ""
     api_seed = (seed & 0x7FFFFFFF) or 1
     rng = random.Random(seed)
+
+    eff_mode = (generation_mode or os.environ.get("GENERATION_MODE", "blueprint")).strip().lower()
+    excluded_set = set(exclude_archetypes or ())
+    blueprint_eligible = (eff_mode in ("blueprint", "blueprint_prototype")) and (
+        eff_mode == "blueprint_prototype" or BLUEPRINT_PROTOTYPE_ARCHETYPE not in excluded_set
+    )
+
+    if blueprint_eligible:
+        bp, bp_model, bp_err = generate_blueprint_with_gemini(
+            index=index,
+            seed=seed,
+            manifest_data=manifest_data,
+            archetype_id=BLUEPRINT_PROTOTYPE_ARCHETYPE,
+            recent_motifs=recent_motifs,
+            validate_model_fn=validate_gemini_model_name,
+        )
+        if bp is not None:
+            proj = build_project_from_blueprint(bp, seed, inject_fx_fn=_inject_transition_fx_and_automation)
+            return proj, f"Blueprint Gemini API ({bp_model})", ""
+        if os.environ.get("BLUEPRINT_ALLOW_LOCAL_SYNTH", "0") == "1":
+            local_bp = generate_deterministic_blueprint(
+                index=index,
+                seed=seed,
+                manifest_data=manifest_data,
+                archetype_id=BLUEPRINT_PROTOTYPE_ARCHETYPE,
+            )
+            proj = build_project_from_blueprint(local_bp, seed, inject_fx_fn=_inject_transition_fx_and_automation)
+            return proj, "Blueprint Local Prototype", bp_err
+        fallback_reason = bp_err or "blueprint_gemini_unavailable"
+        # Fall through to deterministic non-blueprint fallback (must NOT use blueprint mode)
+        fallback_spec = {
+            "title": f"Aurora Ascent CR-{index:02d}",
+            "bpm": rng.choice([138, 138, 140]),
+            "key": rng.choice(["Am", "Fm", "Dm", "Gm"]),
+            "pitch_shift": rng.choice([-4, -2, 2, 3, 5]),
+            "lead_rhythm_shift_beats": rng.choice([-0.25, 0.25, 0.5]),
+            "mid_bass_vel_target": rng.randint(96, 108),
+            "sub_bass_vel_target": 114,
+        }
+        proj = apply_variation_and_manifest(
+            base_project,
+            fallback_spec,
+            seed,
+            take_idx=index,
+            prev_main_lead_timbre=prev_main_lead_timbre,
+            manifest_data=manifest_data,
+            exclude_archetypes=exclude_archetypes,
+            prev_archetype=prev_archetype,
+        )
+        proj.setdefault("meta", {})["is_blueprint_mode"] = False
+        return proj, "Structured Variation Fallback (Aurora Ascent Spec)", fallback_reason
 
     if api_key:
         raw_model = os.environ.get("GEMINI_MODEL")
@@ -2439,6 +2501,11 @@ def run_generator(
     project_data: dict[str, Any] = {}
     source_mode = ""
     fallback_reason = ""
+    recent_motifs = [
+        ref["motif"]
+        for ref in (reference_structures or [])
+        if isinstance(ref, dict) and isinstance(ref.get("motif"), dict)
+    ]
 
     for attempt_r in range(max_rerolls):
         cand_seed = seed if attempt_r == 0 else ((seed + attempt_r * 7919) & 0xFFFFFFFF)
@@ -2450,16 +2517,42 @@ def run_generator(
             prev_main_lead_timbre=prev_main_lead_timbre,
             exclude_archetypes=merged_excludes,
             prev_archetype=eff_prev_archetype,
+            recent_motifs=recent_motifs,
         )
         eff_seed = cand_seed
         if reference_structures:
             cand_sig = compute_structure_signature(project_data)
             cand_div = compare_structure_diversity(cand_sig, reference_structures)
-            if not cand_div.get("combo_identical"):
+            cur_motif = (project_data.get("meta", {}).get("blueprint") or {}).get("motif")
+            motif_sim = compute_motif_similarity(cur_motif, recent_motifs[-1] if recent_motifs else None)
+            too_similar_motif = bool(motif_sim.get("has_reference") and motif_sim.get("similarity_pct", 0.0) >= 85.0)
+            if not cand_div.get("combo_identical") and not too_similar_motif:
                 break
             reroll_count += 1
         else:
             break
+
+    role_fallbacks = {
+        "main_lead": str(project_data.get("meta", {}).get("main_lead_preset", "Sytrus_Lead_FatSaw.fst")),
+        "sub_lead": "Sytrus_Lead_Solist.fst",
+        "lead_accent": "Sytrus_Lead_Hypersaw.fst",
+        "pad": "Sytrus_Pad_AboveClouds.fst",
+        "arp": "Sytrus_Pluck_Trance2.fst",
+        "fx_reverb": "Fruity Reeverb 2",
+    }
+    vst_routing = resolve_batch_vst_routing(
+        role_fallbacks=role_fallbacks,
+        presets_dir=PRESETS_DIR,
+        require_fst_for_flp=True,
+    )
+    role_map = vst_routing.get("roles", {})
+    for ch in project_data.get("channels", []):
+        role_key = str(ch.get("role", ""))
+        r_info = role_map.get(role_key)
+        if r_info and not r_info.get("fallback_used") and str(r_info.get("selected_preset", "")).endswith(".fst"):
+            ch["preset"] = r_info["selected_preset"]
+            ch["vst_routed"] = True
+    project_data.setdefault("meta", {})["vst_routing"] = vst_routing
 
     json_path.write_text(json.dumps(project_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -2483,14 +2576,28 @@ def run_generator(
     flp_val = validate_flp(flp_path)
     structure_sig = compute_structure_signature(project_data, flp_stats=flp_val.get("stats"))
     diversity_check = compare_structure_diversity(structure_sig, reference_structures or [])
+    is_bp_mode = bool(meta_info.get("is_blueprint_mode", False))
+    bp_obj = meta_info.get("blueprint") or {}
+    bp_flp_match = validate_blueprint_vs_flp(bp_obj, flp_path) if (is_bp_mode and bp_obj) else {}
+    motif_similarity = compute_motif_similarity(
+        bp_obj.get("motif") if bp_obj else None,
+        recent_motifs[-1] if recent_motifs else None,
+    )
     report_meta = {
         "generation_mode": source_mode,
+        "is_blueprint_mode": is_bp_mode,
+        "blueprint": bp_obj,
+        "blueprint_flp_match": bp_flp_match,
+        "motif_similarity": motif_similarity,
         "fallback_reason": fallback_reason,
         "seed": eff_seed,
         "seed_raw": eff_seed,
         "seed_int32": (eff_seed & 0x7FFFFFFF) or 1,
         "take_idx": take_idx,
         "diversity_reroll_count": reroll_count,
+        "blueprint_flp_match": bp_flp_match,
+        "motif_similarity": motif_similarity,
+        "vst_routing": vst_routing,
         "note_diff": compute_note_diff(base_project, project_data),
         "manifest_metrics": compute_manifest_metrics(project_data),
         "key_check": check_key_consistency(project_data),

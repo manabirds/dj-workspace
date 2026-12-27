@@ -21,9 +21,9 @@ function generateAndCommitTrack(userPrompt, outputSlug) {
   const slug = outputSlug || "track_" + Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyyMMdd_HHmmss");
 
   const props = PropertiesService.getScriptProperties();
-  const geminiKey = props.getProperty("GEMINI_API_KEY");
+  const geminiKey = props.getProperty("GEMINI_API_KEY_DSP") || props.getProperty("GEMINI_API_KEY");
   if (!geminiKey) {
-    throw new Error("Script Property 'GEMINI_API_KEY' が未設定です。");
+    throw new Error("Script Property 'GEMINI_API_KEY_DSP' が未設定です。");
   }
 
   // GitHub から最新のプロンプト・スキーマ・マニフェストを取得
