@@ -24,6 +24,7 @@ from sample_guard import (  # noqa: E402
     VERIFIED_FACTORY_KICK_VAR,
     audit_and_remediate_flp_file,
     check_flp_song_mode_and_length,
+    check_sample_reference,
     extract_flp_sample_references,
     load_samples_manifest,
     safe_render_flp,
@@ -223,6 +224,15 @@ class SampleGuardTest(unittest.TestCase):
         self.assertTrue(mode_check["is_song_mode"])
         self.assertEqual(mode_check["loop_active"], 1)
         self.assertGreaterEqual(mode_check["total_bars"], 64.0)
+
+    def test_cloudrun_linux_allows_windows_factory_sample_path(self) -> None:
+        raw_path = r"C:\Program Files\Image-Line\FL Studio 2099\Data\Patches\Packs\SFX\FX Reverse Series.wav"
+        with mock.patch("sample_guard.os.name", "posix"), mock.patch(
+            "sample_guard.detect_fl_factory_dir", return_value=None
+        ):
+            res = check_sample_reference(raw_path, self.manifest, fl_factory_dir=None)
+        self.assertTrue(res["ok"], msg=res)
+        self.assertEqual(res["reason"], "ok_factory_var_cloud")
 
 
 if __name__ == "__main__":

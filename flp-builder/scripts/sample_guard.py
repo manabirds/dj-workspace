@@ -195,8 +195,12 @@ def check_sample_reference(
         if exists_on_disk:
             ok = True
             reason = "ok_disk"
-        elif is_factory_var and (
-            "Data/Patches/Packs/" in raw_path.replace("\\", "/")
+        elif (
+            is_factory_var
+            and ("Data/Patches/Packs/" in raw_path.replace("\\", "/"))
+        ) or (
+            "image-line/fl studio" in norm_raw
+            and "data/patches/packs/" in norm_raw
         ):
             ok = True
             reason = "ok_factory_var_cloud"
