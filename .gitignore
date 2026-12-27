@@ -57,3 +57,7 @@ automation/dj_inbox_watcher/config.json
 automation/dj_inbox_watcher/.venv/
 tmp_dj_inbox/
 logs/
+
+# Local audio/VST inspection artifacts (never commit local plugin inventory)
+vst_inventory.json
+**/vst_inventory.json

@@ -14,6 +14,11 @@ from typing import Any
 
 import numpy as np
 
+try:
+    import pyloudnorm as pyln  # type: ignore
+except ImportError:
+    pyln = None
+
 FREQ_BANDS: dict[str, tuple[float, float]] = {
     "sub": (20.0, 60.0),
     "kick_body": (60.0, 120.0),
@@ -285,6 +290,20 @@ def _compute_dynamics_4s(mono: np.ndarray, sr: int) -> dict[str, Any]:
     }
 
 
+def _measure_lufs(samples: np.ndarray, sr: int) -> tuple[float, str]:
+    """Measure integrated LUFS via pyloudnorm (ITU-R BS.1770) or numpy fallback."""
+    if pyln is not None and sr > 0 and len(samples) >= int(0.4 * sr):
+        try:
+            meter = pyln.Meter(sr)
+            data = samples[:, 0] if samples.shape[1] == 1 else samples
+            val = float(meter.integrated_loudness(data))
+            if not (math.isnan(val) or math.isinf(val)):
+                return round(val, 2), "pyloudnorm"
+        except Exception:
+            pass
+    return _k_weighted_lufs_approx(samples, sr), "numpy_approx"
+
+
 def analyze_wav(wav_path: Path) -> dict[str, Any]:
     """Analyze a WAV file and return structured metrics."""
     samples, sr, bit_depth = load_wav(wav_path)
@@ -299,6 +318,7 @@ def analyze_wav(wav_path: Path) -> dict[str, Any]:
     crest_factor_db = round(peak_dbfs - rms_dbfs, 2) if n_frames > 0 else 0.0
     dc_offset = round(float(np.mean(mono)), 6) if n_frames > 0 else 0.0
     clip_samples = int(np.sum(np.abs(samples) >= 0.999)) if n_frames > 0 else 0
+    lufs_val, lufs_backend = _measure_lufs(samples, sr)
 
     return {
         "file": wav_path.name,
@@ -315,13 +335,42 @@ def analyze_wav(wav_path: Path) -> dict[str, Any]:
             "peak_dbfs": peak_dbfs,
             "rms_dbfs": rms_dbfs,
             "crest_factor_db": crest_factor_db,
-            "lufs_approx": _k_weighted_lufs_approx(samples, sr),
+            "lufs_approx": lufs_val,
+            "lufs_integrated": lufs_val,
+            "lufs_backend": lufs_backend,
             "dc_offset": dc_offset,
             "clip_samples": clip_samples,
         },
         "band_balance_db": _compute_band_balance(mono, sr),
         "stereo": _compute_stereo_metrics(samples, sr),
         "dynamics_4s": _compute_dynamics_4s(mono, sr),
+    }
+
+
+def format_compact(report: dict[str, Any]) -> dict[str, Any]:
+    """Return compact (<1 KB) JSON summary for LLM consumption."""
+    lv = report["levels"]
+    st = report["stereo"]
+    dy = report["dynamics_4s"]
+    flags: list[str] = []
+    if lv["clip_samples"] > 0:
+        flags.append("CLIPPING")
+    if st.get("phase_warning"):
+        flags.append("PHASE_WARNING")
+    if dy.get("window_count", 0) >= 2 and dy.get("break_drop_delta_db", 0.0) < 2.0:
+        flags.append("FLAT_DYNAMICS")
+
+    return {
+        "file": report["file"],
+        "dur": report["basic"]["duration_sec"],
+        "lufs": lv["lufs_integrated"],
+        "peak": lv["peak_dbfs"],
+        "rms": lv["rms_dbfs"],
+        "crest": lv["crest_factor_db"],
+        "sub_corr": st.get("low_end_lt120hz_correlation"),
+        "delta_4s": dy.get("break_drop_delta_db"),
+        "clip": lv["clip_samples"],
+        "flags": flags,
     }
 
 
@@ -370,6 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze a WAV audio file (levels, bands, stereo, dynamics).")
     parser.add_argument("input_wav", type=Path, help="Path to input .wav file")
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    parser.add_argument("--compact", action="store_true", help="Output compact 1-line JSON (<1 KB)")
     args = parser.parse_args(argv)
 
     if not args.input_wav.is_file():
@@ -382,7 +432,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error analyzing WAV: {exc}", file=sys.stderr)
         return 1
 
-    if args.json:
+    if args.compact:
+        print(json.dumps(format_compact(report), separators=(",", ":"), ensure_ascii=False))
+    elif args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         print(format_markdown(report))

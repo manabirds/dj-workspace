@@ -253,11 +253,32 @@ def format_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def format_compact(report: dict[str, Any]) -> dict[str, Any]:
+    """Return compact (<1 KB) JSON summary for LLM consumption."""
+    if "byte_similarity" in report:
+        return {
+            "a": report["file_a"],
+            "b": report["file_b"],
+            "size_diff": report["size_diff"],
+            "sim": report["byte_similarity"],
+            "diff_ranges": report["total_diff_ranges"],
+        }
+    return {
+        "file": report["file"],
+        "size": report["file_size_bytes"],
+        "flhd": report["chunks"]["has_flhd_fldt"],
+        "plugin": report["meta"]["plugin_name"],
+        "channel": report["meta"]["channel_name"],
+        "events": report["meta"]["event_count"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect or diff FL Studio .fst preset files (read-only).")
     parser.add_argument("input_fst", type=Path, help="Path to input .fst file")
     parser.add_argument("--diff", type=Path, default=None, help="Optional second .fst file to diff against")
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    parser.add_argument("--compact", action="store_true", help="Output compact 1-line JSON (<1 KB)")
     args = parser.parse_args(argv)
 
     if not args.input_fst.is_file():
@@ -273,7 +294,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error analyzing FST: {exc}", file=sys.stderr)
         return 1
 
-    if args.json:
+    if args.compact:
+        print(json.dumps(format_compact(report), separators=(",", ":"), ensure_ascii=False))
+    elif args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         print(format_markdown(report))

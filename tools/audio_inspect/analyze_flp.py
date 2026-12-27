@@ -312,10 +312,31 @@ def format_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def format_compact(report: dict[str, Any], max_bytes: int = 1000) -> dict[str, Any]:
+    """Return compact (<1 KB) JSON summary for LLM consumption."""
+    flags = list(dict.fromkeys(w["flag"] for w in report["warnings"]))
+    payload: dict[str, Any] = {
+        "file": report["file"],
+        "bpm": report["tempo"]["bpm"],
+        "ch": report["header"]["parsed_channel_count"],
+        "pat": report["structure"]["pattern_count"],
+        "clips": report["structure"]["playlist_clip_count"],
+        "auto": report["structure"]["automation_channel_count"],
+        "flags": [],
+    }
+    for flag in flags:
+        candidate = {**payload, "flags": [*payload["flags"], flag]}
+        if len(json.dumps(candidate, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) > max_bytes:
+            break
+        payload["flags"].append(flag)
+    return payload
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze an FL Studio .flp project file (read-only).")
     parser.add_argument("input_flp", type=Path, help="Path to input .flp file")
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    parser.add_argument("--compact", action="store_true", help="Output compact 1-line JSON (<1 KB)")
     args = parser.parse_args(argv)
 
     if not args.input_flp.is_file():
@@ -328,7 +349,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error analyzing FLP: {exc}", file=sys.stderr)
         return 1
 
-    if args.json:
+    if args.compact:
+        print(json.dumps(format_compact(report), separators=(",", ":"), ensure_ascii=False))
+    elif args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         print(format_markdown(report))

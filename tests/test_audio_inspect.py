@@ -20,7 +20,10 @@ if str(TOOLS_DIR) not in sys.path:
 
 from analyze_flp import analyze_flp  # noqa: E402
 from analyze_fst import analyze_fst, diff_fst  # noqa: E402
+from analyze_midi import analyze_midi  # noqa: E402
 from analyze_wav import analyze_wav  # noqa: E402
+from check_env import check_environment  # noqa: E402
+from scan_vst_inventory import scan_vst_inventory  # noqa: E402
 
 NOTE_STRUCT = struct.Struct("<IHHIHHBBBBBBBB")
 PLAYLIST_ITEM_STRUCT = struct.Struct("<IHHIHH2sH4sIII52s")
@@ -102,6 +105,17 @@ class TestAudioInspect(unittest.TestCase):
             parsed = json.loads(proc.stdout)
             self.assertEqual(parsed["md5"], res["md5"])
 
+            compact_proc = subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "analyze_wav.py"), str(wav_path), "--compact"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertLess(len(compact_proc.stdout.strip().encode("utf-8")), 1024)
+            compact = json.loads(compact_proc.stdout)
+            self.assertIn("lufs", compact)
+            self.assertIn("sub_corr", compact)
+
     def test_analyze_flp_mock_and_warnings(self) -> None:
         ppq = 96
         notes_blob = bytearray()
@@ -171,6 +185,17 @@ class TestAudioInspect(unittest.TestCase):
             parsed = json.loads(proc.stdout)
             self.assertEqual(parsed["md5"], res["md5"])
 
+            compact_proc = subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "analyze_flp.py"), str(flp_path), "--compact"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertLess(len(compact_proc.stdout.strip().encode("utf-8")), 1024)
+            compact = json.loads(compact_proc.stdout)
+            self.assertEqual(compact["bpm"], 138.0)
+            self.assertIn("ROBOTIC_UNIFORM_DURATION", compact["flags"])
+
     def test_analyze_fst_and_diff(self) -> None:
         base_events = [
             (199, b"26.1.7.5654\x00"),
@@ -209,6 +234,98 @@ class TestAudioInspect(unittest.TestCase):
             )
             parsed = json.loads(proc.stdout)
             self.assertEqual(parsed["total_diff_ranges"], diff["total_diff_ranges"])
+
+            compact_proc = subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "analyze_fst.py"), str(fst_a), "--compact"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertLess(len(compact_proc.stdout.strip().encode("utf-8")), 1024)
+            compact = json.loads(compact_proc.stdout)
+            self.assertEqual(compact["plugin"], "Sytrus")
+
+    def test_scan_vst_inventory_mock_and_compact(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root_vst3 = Path(td) / "VST3"
+            root_vst2 = Path(td) / "VstPlugins"
+            bundle = root_vst3 / "Serum.vst3" / "Contents" / "x86_64-win"
+            bundle.mkdir(parents=True)
+            (bundle / "Serum.vst3").write_bytes(b"")
+            (root_vst3 / "Vital.vst3").mkdir(parents=True)
+
+            sub_vst2 = root_vst2 / "Vendor"
+            sub_vst2.mkdir(parents=True)
+            (sub_vst2 / "Sylenth1.dll").write_bytes(b"")
+            for i in range(60):
+                (sub_vst2 / f"MockSynth_{i:02d}_VeryLongPluginName.dll").write_bytes(b"")
+
+            inv = scan_vst_inventory([root_vst3, root_vst2])
+            self.assertEqual(inv["vst3_count"], 2)
+            self.assertEqual(inv["vst2_count"], 61)
+            self.assertEqual(inv["total"], 63)
+
+            out_json = Path(td) / "vst_inventory.json"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "scan_vst_inventory.py"),
+                    "--roots",
+                    str(root_vst3),
+                    str(root_vst2),
+                    "--output",
+                    str(out_json),
+                    "--compact",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertTrue(out_json.is_file())
+            self.assertLess(len(proc.stdout.strip().encode("utf-8")), 1024)
+            compact = json.loads(proc.stdout)
+            self.assertEqual(compact["total"], 63)
+            self.assertTrue(compact["truncated"])
+
+    def test_check_env_and_midi_compact(self) -> None:
+        env = check_environment()
+        self.assertIn("python_libs", env)
+        self.assertIn("external_clis", env)
+
+        proc = subprocess.run(
+            [sys.executable, str(TOOLS_DIR / "check_env.py"), "--compact"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertLess(len(proc.stdout.strip().encode("utf-8")), 1024)
+
+        import importlib.util
+        if importlib.util.find_spec("mido") is not None:
+            import mido
+            with tempfile.TemporaryDirectory() as td:
+                mid_path = Path(td) / "test.mid"
+                mid = mido.MidiFile(ticks_per_beat=480)
+                tr = mido.MidiTrack()
+                mid.tracks.append(tr)
+                tr.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(138), time=0))
+                for _ in range(20):
+                    tr.append(mido.Message("note_on", note=60, velocity=100, time=0))
+                    tr.append(mido.Message("note_off", note=60, velocity=0, time=240))
+                mid.save(str(mid_path))
+
+                res = analyze_midi(mid_path)
+                self.assertEqual(res["note_count"], 20)
+                self.assertIn("FLAT_VELOCITY", res["flags"])
+                self.assertIn("ROBOTIC_UNIFORM_DURATION", res["flags"])
+
+                m_proc = subprocess.run(
+                    [sys.executable, str(TOOLS_DIR / "analyze_midi.py"), str(mid_path), "--compact"],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertLess(len(m_proc.stdout.strip().encode("utf-8")), 1024)
 
 
 if __name__ == "__main__":
