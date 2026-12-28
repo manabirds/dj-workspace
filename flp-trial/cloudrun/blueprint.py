@@ -325,6 +325,7 @@ def build_blueprint_prompt(
     archetype_id: str,
     manifest_data: dict[str, Any] | None,
     recent_motifs: list[dict[str, Any]] | None = None,
+    concept: dict[str, Any] | None = None,
 ) -> tuple[str, list[str]]:
     """Build a compact Gemini prompt requesting a Blueprint JSON."""
     used_keys, manifest_summary = extract_manifest_rule_summaries(manifest_data, archetype_id)
@@ -339,8 +340,17 @@ def build_blueprint_prompt(
         if recent_pitches:
             avoid_str = "Avoid repeating these recent motifs: " + " | ".join(recent_pitches) + "\n"
 
+    track_title = str((concept or {}).get("title") or f"Trance Concept BP-{index:02d}")
+    concept_line = ""
+    if concept:
+        concept_line = (
+            f"Concept: title='{track_title}', scene='{concept.get('scene', '')}', "
+            f"emotion='{concept.get('emotion', '')}', method='{concept.get('reference_method', '')}'.\n"
+        )
+
     prompt = (
         f"Design a compact Uplifting Trance Blueprint JSON for track #{index} (seed={api_seed}, archetype={archetype_id}).\n"
+        f"{concept_line}"
         f"Target BPM: {target_bpm}, Target Key: {target_key}.\n"
         f"Motif-first rule: First invent a distinctive 4-bar melodic motif (6-10 notes in {target_key} scale, MIDI 64..84, leaving beats 10..15.5 open in rest_windows for Sub Lead call-and-response). "
         f"The Break/Buildup Piano presents this motif, then the Drop Fat Saw Main Lead inherits it, and the Rolling Arp follows its topline.\n"
@@ -348,7 +358,7 @@ def build_blueprint_prompt(
         f"{avoid_str}"
         "Return ONLY one compact JSON object with these exact keys (no markdown):\n"
         '{"schema_version":"1.0","generation_mode":"blueprint_v1",'
-        f'"title":"Aurora Ascent BP-{index:02d}","bpm":{target_bpm},"key":"{target_key}",'
+        f'"title":{json.dumps(track_title)},"bpm":{target_bpm},"key":"{target_key}",'
         f'"arrangement_archetype_id":"{archetype_id}",'
         f'"manifest_rules_used":{json.dumps(used_keys[:6])},'
         '"sections":[{"name":"Intro","kind":"intro","bars":16},{"name":"Buildup 1","kind":"buildup","bars":16},'
@@ -619,6 +629,7 @@ def _deterministic_batch_pad_progression(
     target_key: str,
     target_bpm: int,
     archetype_id: str,
+    concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Batch 1 (local): decide sections, chord progression, aggression, and key 7th positions."""
     section_templates = [
@@ -667,10 +678,14 @@ def _deterministic_batch_pad_progression(
         {"id": "euphoric_i_vii_vi_vii", "label": "i-VII-VI-VII", "degrees": [0, 6, 5, 6], "aggression": "adventurous", "aggression_score": 0.78, "seventh_chord_positions": [1, 3]},
         {"id": "driving_i_iv_vi_v", "label": "i-iv-VI-V", "degrees": [0, 3, 5, 4], "aggression": "balanced", "aggression_score": 0.62, "seventh_chord_positions": [2]},
     ]
-    prog = copy.deepcopy(prog_choices[(seed // 7 + index) % len(prog_choices)])
+    directives = (concept or {}).get("design_directives", {})
+    pref_chord = directives.get("chord_progression_id")
+    matched_prog = next((p for p in prog_choices if p["id"] == pref_chord), None) if pref_chord else None
+    prog = copy.deepcopy(matched_prog or prog_choices[(seed // 7 + index) % len(prog_choices)])
     prog["voicing_style"] = "open_triad_with_key_7ths"
+    track_title = str((concept or {}).get("title") or f"Trance Concept BP-{index:02d}")
     return {
-        "title": f"Aurora Ascent BP-{index:02d}",
+        "title": track_title,
         "bpm": target_bpm,
         "key": target_key,
         "arrangement_archetype_id": archetype_id,
@@ -683,6 +698,7 @@ def _deterministic_batch_melody(
     index: int,
     seed: int,
     locked_bp: dict[str, Any],
+    concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Batch 2 (local): decide piano/lead melodic motif from locked key & progression."""
     target_key = locked_bp["key"]
@@ -693,7 +709,16 @@ def _deterministic_batch_melody(
         ("pendulum", [4, 2, 5, 2, 6, 4, 3, 0], [0.0, 1.25, 2.5, 4.0, 5.0, 6.5, 7.5, 8.75], [1.0, 1.0, 1.0, 0.75, 1.0, 0.75, 1.0, 0.75]),
         ("call_response", [2, 4, 5, 4, 2, 0, 1, 2], [0.0, 1.0, 2.5, 4.0, 5.25, 6.5, 8.0, 9.0], [0.75, 1.0, 1.0, 0.75, 1.0, 1.0, 0.75, 0.75]),
     ]
-    contour_name, deg_seq, starts, durs = motif_contours[(seed + index * 3) % len(motif_contours)]
+    directives = (concept or {}).get("design_directives", {})
+    pref_motif_style = str(directives.get("lead_motif_style", ""))
+    pref_contour = (
+        "arch" if "arch" in pref_motif_style
+        else "ascending" if "ascending" in pref_motif_style
+        else "call_response" if "call_response" in pref_motif_style
+        else ""
+    )
+    matched = next((mc for mc in motif_contours if mc[0] == pref_contour), None) if pref_contour else None
+    contour_name, deg_seq, starts, durs = matched or motif_contours[(seed + index * 3) % len(motif_contours)]
     base_oct = 5 if target_key in ("Am", "Gm") else 4
     pitches = []
     for d in deg_seq:
@@ -762,15 +787,21 @@ def _deterministic_batch_rhythm_arp(
     index: int,
     seed: int,
     archetype_id: str,
+    concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Batch 4 (local): decide kick, fill style, arp chord sway, section density, and FX policy."""
     arch_def = ARRANGEMENT_ARCHETYPES.get(archetype_id, ARRANGEMENT_ARCHETYPES[BLUEPRINT_PROTOTYPE_ARCHETYPE])
     rhythm_modes = ["offbeat_open_ride", "classic_16th_drive", "sparse_anthem_groove"]
     mb_patterns = ["rolling_16th", "offbeat_gallop", "syncopated_16th"]
     fill_styles = ["snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"]
+    directives = (concept or {}).get("design_directives", {})
+    pref_rhythm = directives.get("rhythm_pattern_mode")
+    chosen_rhythm_mode = pref_rhythm if pref_rhythm in rhythm_modes else rhythm_modes[(seed + index) % len(rhythm_modes)]
+    cutoff_offset = int(directives.get("arp_cutoff_offset", 0))
+    arp_cutoff = max(140, min(175, 150 + (seed % 15) + cutoff_offset))
     return {
         "rhythm": {
-            "mode": rhythm_modes[(seed + index) % len(rhythm_modes)],
+            "mode": chosen_rhythm_mode,
             "kick_vel": 127,
             "mid_bass_pattern": mb_patterns[(seed + index) % len(mb_patterns)],
             "mid_bass_vel": 98 + (seed % 11),
@@ -780,7 +811,7 @@ def _deterministic_batch_rhythm_arp(
             "arp_chord_sway": True,
             "arp_section_density": {"break": 0.5, "buildup": 0.75, "drop": 1.0},
         },
-        "arp_cutoff_base": 150 + (seed % 15),
+        "arp_cutoff_base": arp_cutoff,
         "fx_policy": {
             "cutoff_curve": arch_def["fx_profile"]["cutoff_curve"],
             "reverb_base": arch_def["fx_profile"]["reverb_base"],
@@ -800,14 +831,22 @@ def _build_role_batch_prompt(
     archetype_id: str,
     manifest_data: dict[str, Any] | None,
     recent_motifs: list[dict[str, Any]] | None = None,
+    concept: dict[str, Any] | None = None,
 ) -> tuple[str, list[str]]:
     """Build a focused Gemini prompt for a single role batch with role-filtered Manifest rules."""
     role_keys, role_summary = extract_role_manifest_rules(role_name, manifest_data, archetype_id)
     api_seed = (seed & 0x7FFFFFFF) or 1
+    concept_ctx = ""
+    if concept:
+        concept_ctx = (
+            f"Track Concept: '{concept.get('title', '')}' | Scene: {concept.get('scene', '')} | "
+            f"Emotion: {concept.get('emotion', '')} | Method: {concept.get('reference_method', '')}.\n"
+        )
 
     if role_name == "pad_progression":
         prompt = (
             f"[Batch 1/4: pad_progression] Track #{index}, seed={api_seed}, archetype={archetype_id}.\n"
+            f"{concept_ctx}"
             f"Target BPM={locked_bp['bpm']}, Key={locked_bp['key']}.\n"
             "Decide ONLY arrangement sections and chord_progression + pad voicing.\n"
             "Rules: Avoid making ALL chords 7th; use 7th only at 1-2 key positions (seventh_chord_positions). "
@@ -885,6 +924,7 @@ def generate_blueprint_role_batches(
     allow_gemini: bool = True,
     gemini_call_fn: Any = None,
     max_retries_per_batch: int = 1,
+    concept: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], str, dict[str, Any]]:
     """Execute the 4-stage role-based batch pipeline with isolated per-batch fallback.
 
@@ -893,8 +933,10 @@ def generate_blueprint_role_batches(
     import os
 
     rng = random.Random(seed ^ 0xA51F3E7B)
-    target_key = rng.choice(["Am", "Fm", "Dm", "Gm"])
-    target_bpm = rng.choice([138, 138, 140])
+    directives = (concept or {}).get("design_directives", {})
+    pref_keys = directives.get("preferred_keys")
+    target_key = rng.choice(pref_keys) if pref_keys else rng.choice(["Am", "Fm", "Dm", "Gm"])
+    target_bpm = int(directives["preferred_bpm"]) if directives.get("preferred_bpm") else rng.choice([138, 138, 140])
 
     api_key = ""
     model_name = "local_role_batch"
@@ -911,10 +953,11 @@ def generate_blueprint_role_batches(
     call_fn = gemini_call_fn or _call_gemini_json
     can_call_gemini = allow_gemini and bool(model_name) and (bool(api_key) or gemini_call_fn is not None)
 
+    track_title = str((concept or {}).get("title") or f"Trance Concept BP-{index:02d}")
     accumulated: dict[str, Any] = {
         "schema_version": "1.0",
         "generation_mode": "blueprint_v1",
-        "title": f"Aurora Ascent BP-{index:02d}",
+        "title": track_title,
         "bpm": target_bpm,
         "key": target_key,
         "arrangement_archetype_id": archetype_id,
@@ -933,6 +976,7 @@ def generate_blueprint_role_batches(
             archetype_id=archetype_id,
             manifest_data=manifest_data,
             recent_motifs=recent_motifs,
+            concept=concept,
         )
         for rk in role_keys:
             if rk not in all_used_keys:
@@ -973,13 +1017,15 @@ def generate_blueprint_role_batches(
 
         if batch_data is None:
             if role_name == "pad_progression":
-                batch_data = _deterministic_batch_pad_progression(index, seed, target_key, target_bpm, archetype_id)
+                batch_data = _deterministic_batch_pad_progression(
+                    index, seed, target_key, target_bpm, archetype_id, concept=concept
+                )
             elif role_name == "melody":
-                batch_data = _deterministic_batch_melody(index, seed, accumulated)
+                batch_data = _deterministic_batch_melody(index, seed, accumulated, concept=concept)
             elif role_name == "lead":
                 batch_data = _deterministic_batch_lead(archetype_id)
             else:
-                batch_data = _deterministic_batch_rhythm_arp(index, seed, archetype_id)
+                batch_data = _deterministic_batch_rhythm_arp(index, seed, archetype_id, concept=concept)
             if fallback_used and fallback_reason:
                 batch_fallbacks.append({"batch": role_name, "reason": fallback_reason})
 
@@ -1068,6 +1114,7 @@ def generate_blueprint_with_gemini(
     archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
     recent_motifs: list[dict[str, Any]] | None = None,
     validate_model_fn: Any = None,
+    concept: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, str, str]:
     """Call Gemini via 4-stage role-based batches. Returns (blueprint, model_name, fallback_reason)."""
     import os
@@ -1093,6 +1140,7 @@ def generate_blueprint_with_gemini(
         recent_motifs=recent_motifs,
         validate_model_fn=validate_model_fn,
         allow_gemini=True,
+        concept=concept,
     )
     fbs = batch_meta.get("batch_fallbacks", [])
     if len(fbs) == len(BATCH_DEPENDENCY_ORDER):
@@ -1107,6 +1155,7 @@ def generate_deterministic_blueprint(
     seed: int,
     manifest_data: dict[str, Any] | None = None,
     archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
+    concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Synthesize a valid, seed-distinct Blueprint JSON locally via the 4-stage role-batch pipeline."""
     bp, _, _ = generate_blueprint_role_batches(
@@ -1115,6 +1164,7 @@ def generate_deterministic_blueprint(
         manifest_data=manifest_data,
         archetype_id=archetype_id,
         allow_gemini=False,
+        concept=concept,
     )
     return bp
 
@@ -1480,6 +1530,7 @@ def build_project_from_blueprint(
     blueprint: dict[str, Any],
     seed: int,
     inject_fx_fn: Any = None,
+    concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Construct a full FLP-ready project JSON purely from a Blueprint (no template pattern/note reuse)."""
     target_key = blueprint["key"]
@@ -1623,7 +1674,14 @@ def build_project_from_blueprint(
     proj: dict[str, Any] = {
         "schema_version": "1.0",
         "meta": {
-            "title": blueprint["title"],
+            "title": (concept or {}).get("title") or blueprint["title"],
+            "concept_id": (concept or {}).get("id", "unknown"),
+            "concept_title": (concept or {}).get("title") or blueprint["title"],
+            "concept_slug": (concept or {}).get("slug", ""),
+            "concept_scene": (concept or {}).get("scene", ""),
+            "concept_emotion": (concept or {}).get("emotion", ""),
+            "concept_reference_method": (concept or {}).get("reference_method", ""),
+            "concept_design_rationale": ((concept or {}).get("design_directives") or {}).get("design_rationale", ""),
             "bpm": target_bpm,
             "time_signature": [4, 4],
             "key": target_key,

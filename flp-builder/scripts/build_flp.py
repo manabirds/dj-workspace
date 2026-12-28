@@ -27,6 +27,7 @@ EID_SLOT_INDEX = 98       # WORD + 34 (uint16, mixer FX slot 0..9)
 EID_NEW_ARRANGEMENT = 99  # WORD + 35 (uint16, arrangement index)
 EID_TEMPO = 156           # DWORD + 28 (uint32, bpm * 1000)
 EID_PATTERN_NAME = 193    # TEXT + 1 (UTF-16-LE null-terminated)
+EID_PROJECT_TITLE = 194   # TEXT + 2 (UTF-16-LE null-terminated)
 EID_SAMPLE_PATH = 196     # TEXT + 4 (UTF-16-LE null-terminated)
 EID_FL_VERSION = 199      # TEXT + 7 (ASCII)
 EID_PLUGIN_NAME = 201     # TEXT + 9 (UTF-16-LE null-terminated)
@@ -398,6 +399,13 @@ def build_flp_from_template(
     # 1b. Force Song mode (EID_LOOP_ACTIVE = 9 -> 1; 0 is Pattern mode)
     events = [(eid, val) for eid, val in events if eid != EID_LOOP_ACTIVE]
     events.insert(insert_idx + 1, (EID_LOOP_ACTIVE, b"\x01"))
+
+    # 1c. Set Project Title (EID_PROJECT_TITLE = 194) from meta.title
+    proj_title = str(project.get("meta", {}).get("title", "")).strip()
+    if proj_title:
+        title_bytes = (proj_title + "\x00").encode("utf-16-le")
+        events = [(eid, val) for eid, val in events if eid != EID_PROJECT_TITLE]
+        events.insert(insert_idx + 2, (EID_PROJECT_TITLE, title_bytes))
 
     # 2. Dynamically append .fst or sample channels
     # If template has only a single unused default "Sampler" channel and all JSON channels resolve,

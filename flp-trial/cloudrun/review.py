@@ -112,11 +112,33 @@ def build_report_md(
         if is_bp_mode
         else ("非設計図方式 / fallback" if "fallback" in source_mode.lower() else "現行方式 / legacy")
     )
+    track_title = str(rm.get("track_title") or meta.get("title") or track_name)
+    concept_id = str(rm.get("concept_id") or meta.get("concept_id") or "unknown")
+    concept_scene = str(rm.get("concept_scene") or meta.get("concept_scene") or "n/a")
+    concept_emotion = str(rm.get("concept_emotion") or meta.get("concept_emotion") or "n/a")
+    concept_ref = str(rm.get("concept_reference_method") or meta.get("concept_reference_method") or "n/a")
+    concept_rationale = str(rm.get("concept_design_rationale") or meta.get("concept_design_rationale") or "n/a")
+    arch_id = str(rm.get("arrangement_archetype_id") or meta.get("arrangement_archetype_id") or "unknown")
+    arch_name = str(rm.get("arrangement_archetype_name") or meta.get("arrangement_archetype_name") or "unknown")
+    applied_rules = rm.get("manifest_rules_applied") or meta.get("manifest_rules_applied") or {}
+    confirmed_rules = applied_rules.get("confirmed", []) if isinstance(applied_rules, dict) else []
+    trial_rules = applied_rules.get("trial", []) if isinstance(applied_rules, dict) else []
+    applied_rules_str = (
+        f"confirmed={confirmed_rules} / trial={trial_rules}"
+        if (confirmed_rules or trial_rules)
+        else "n/a"
+    )
+
     lines = [
         f"# 検証レポート: {track_name}",
         "",
         f"- **生成日時**: {now}",
         f"- **実行ID (Execution ID)**: `{rm.get('execution_id', 'unknown')}` (batch_id=`{rm.get('batch_id', 'unknown')}`)",
+        f"- **曲名 (Track Title)**: **{track_title}**",
+        f"- **コンセプト**: `{concept_id}` | 情景: {concept_scene} / 感情: {concept_emotion} / 参照作法: {concept_ref}",
+        f"- **コンセプト設計反映**: {concept_rationale}",
+        f"- **編曲タイプ (Archetype)**: `{arch_id}` ({arch_name})",
+        f"- **適用Manifestルールキー**: {applied_rules_str}",
         f"- **対象FLP**: `{rm.get('flp_filename', f'{track_name}.flp')}`",
         f"- **生成方式**: {source_mode} [{mode_tag}]",
         f"- **fallback_reason**: {rm.get('fallback_reason') or 'none'}",

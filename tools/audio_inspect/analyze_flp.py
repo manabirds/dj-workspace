@@ -100,9 +100,13 @@ def analyze_flp(flp_path: Path) -> dict[str, Any]:
     _, hd_size, fl_format, header_ch_count, _ = struct.unpack("<4sIHHH", header_14)
 
     fl_version = ""
+    project_title = ""
     for eid, val in events:
-        if eid == 199:
+        if eid == 199 and not fl_version:
             fl_version = val.decode("ascii", errors="ignore").rstrip("\x00")
+        elif eid == 194 and not project_title:
+            project_title = _decode_text(val)
+        if fl_version and project_title:
             break
 
     # Tempo events (EID=156)
@@ -247,6 +251,7 @@ def analyze_flp(flp_path: Path) -> dict[str, Any]:
         "md5": md5,
         "header": {
             "fl_version": fl_version,
+            "project_title": project_title,
             "hd_size": hd_size,
             "format": fl_format,
             "header_channel_count": header_ch_count,
@@ -276,7 +281,7 @@ def format_markdown(report: dict[str, Any]) -> str:
     lines = [
         f"# FLP Analysis: {report['file']}",
         f"- **MD5**: `{report['md5']}` | Size: `{report['file_size_bytes']} bytes`",
-        f"- **FL Version**: `{h['fl_version'] or 'unknown'}` | Format: `{h['format']}` | PPQ: `{h['ppq']}` | Channels: `{h['parsed_channel_count']}` (header: `{h['header_channel_count']}`)",
+        f"- **FL Version**: `{h['fl_version'] or 'unknown'}` | Title: `{h.get('project_title') or '(none)'}` | Format: `{h['format']}` | PPQ: `{h['ppq']}` | Channels: `{h['parsed_channel_count']}` (header: `{h['header_channel_count']}`)",
         f"- **Tempo (EID=156)**: count=`{t['event_count']}`, BPM=`{t['bpm_values']}`",
         f"- **Structure**: Patterns=`{s['pattern_count']}` | Playlist Clips=`{s['playlist_clip_count']}` | Automation Channels=`{s['automation_channel_count']}`",
         "",

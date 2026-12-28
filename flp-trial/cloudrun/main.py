@@ -37,8 +37,10 @@ sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
 from archetypes import (  # noqa: E402
     ARRANGEMENT_ARCHETYPES,
+    extract_cr_suffix,
     resolve_manifest_rule_keys,
     select_arrangement_archetype,
+    select_track_concept,
 )
 from blueprint import (  # noqa: E402
     BLUEPRINT_PROTOTYPE_ARCHETYPE,
@@ -573,7 +575,10 @@ def select_arrangement_plan(
     explicit_id = str(spec.get("arrangement_plan_id", "")).strip()
     if explicit_id and explicit_id in ARRANGEMENT_PLANS:
         plan = copy.deepcopy(ARRANGEMENT_PLANS[explicit_id])
-        return plan, f"explicit spec arrangement_plan_id={explicit_id}"
+        if take_idx is not None and not spec.get("legacy_fixed_arrangement"):
+            plan = _apply_section_length_variation(plan, seed)
+        sec_lens = "/".join(str(s["bars"]) for s in plan.get("sections", []))
+        return plan, f"concept/spec arrangement_plan_id={explicit_id} [bars={plan['total_bars']}: {sec_lens}]"
 
     # Preserve classic 128-bar layout when called directly without take_idx (e.g. legacy unit tests)
     if spec.get("legacy_fixed_arrangement") or take_idx is None:
@@ -1437,11 +1442,13 @@ def apply_variation_and_manifest(
     manifest_data: dict[str, Any] | None = None,
     exclude_archetypes: set[str] | list[str] | None = None,
     prev_archetype: str | None = None,
+    concept: dict[str, Any] | None = None,
+    exclude_concepts: set[str] | list[str] | None = None,
+    prev_concept: str | None = None,
 ) -> dict[str, Any]:
-    """Apply arrangement archetype, plan, chord/rhythm/motif branching, lead role separation, and Manifest standards."""
+    """Apply arrangement archetype, concept, plan, chord/rhythm/motif branching, lead role separation, and Manifest standards."""
     rng = random.Random(seed)
     proj = copy.deepcopy(base_project)
-    proj.setdefault("meta", {})["title"] = spec.get("title", proj.get("meta", {}).get("title", "Aurora Ascent"))
     if "bpm" in spec:
         proj["meta"]["bpm"] = int(spec["bpm"])
     target_key = str(spec.get("key", proj.get("meta", {}).get("key", "Am"))).strip()
@@ -1457,39 +1464,75 @@ def apply_variation_and_manifest(
     deg = _scale_degrees(scale_pcs, root_pc)
 
     eff_take = 1 if take_idx is None else take_idx
-    # 0. Select Arrangement Archetype (Manifest-derived) BEFORE structural/note generation
+    # 0. Select Arrangement Archetype & Concept (Manifest-derived) BEFORE structural/note generation
+    eff_spec = dict(spec)
+    if concept is not None and not eff_spec.get("arrangement_archetype_id"):
+        eff_spec["arrangement_archetype_id"] = concept.get("archetype_id", "")
     archetype, arch_reason = select_arrangement_archetype(
-        spec,
+        eff_spec,
         seed=seed,
         exclude_archetypes=exclude_archetypes,
         prev_archetype=prev_archetype,
     )
+    if concept is not None and concept.get("archetype_id") == archetype["id"]:
+        chosen_concept = copy.deepcopy(concept)
+        concept_reason = f"pre-selected -> {chosen_concept['id']}"
+    else:
+        chosen_concept, concept_reason = select_track_concept(
+            archetype["id"],
+            seed=seed,
+            exclude_concepts=exclude_concepts,
+            prev_concept=prev_concept,
+            explicit_concept_id=str(eff_spec.get("concept_id", "")).strip() or None,
+        )
+
+    directives = chosen_concept.get("design_directives", {})
+    if not eff_spec.get("legacy_fixed_arrangement"):
+        for dk in ("arrangement_plan_id", "chord_progression_id", "rhythm_pattern_mode", "lead_motif_style"):
+            if dk not in eff_spec and directives.get(dk):
+                eff_spec[dk] = directives[dk]
+
+    raw_spec_title = str(eff_spec.get("title", "")).strip()
+    if raw_spec_title and not raw_spec_title.startswith("Aurora Ascent"):
+        track_title = raw_spec_title
+    else:
+        track_title = str(chosen_concept.get("title", "Solar Horizon"))
+    proj.setdefault("meta", {})["title"] = track_title
+    proj["meta"]["concept_id"] = chosen_concept.get("id", "unknown")
+    proj["meta"]["concept_title"] = chosen_concept.get("title", track_title)
+    proj["meta"]["concept_slug"] = chosen_concept.get("slug", "")
+    proj["meta"]["concept_scene"] = chosen_concept.get("scene", "")
+    proj["meta"]["concept_emotion"] = chosen_concept.get("emotion", "")
+    proj["meta"]["concept_reference_method"] = chosen_concept.get("reference_method", "")
+    proj["meta"]["concept_design_rationale"] = directives.get("design_rationale", "")
+    proj["meta"]["concept_selection_reason"] = concept_reason
+
     manifest_rule_keys = resolve_manifest_rule_keys(archetype, manifest_data)
     trial_overrides = copy.deepcopy(archetype.get("trial_overrides", {}))
     fx_profile = copy.deepcopy(archetype.get("fx_profile", {}))
 
     # 1. Select Arrangement Plan, Chord Progression, Rhythm Style, Lead Motif Style BEFORE note generation
     plan, plan_reason = select_arrangement_plan(
-        spec,
+        eff_spec,
         seed=seed,
         take_idx=take_idx,
         candidate_ids=archetype.get("arrangement_plan_candidates"),
     )
     prog, prog_reason = select_chord_progression(
-        spec,
+        eff_spec,
         seed=seed,
         take_idx=eff_take,
         target_key=target_key,
         candidate_ids=archetype.get("chord_progression_candidates"),
     )
     rhythm_style, rhythm_reason = select_rhythm_pattern(
-        spec,
+        eff_spec,
         seed=seed,
         take_idx=eff_take,
         candidate_ids=archetype.get("rhythm_pattern_candidates"),
     )
     motif_style, motif_reason = select_lead_motif_style(
-        spec,
+        eff_spec,
         seed=seed,
         take_idx=eff_take,
         candidate_ids=archetype.get("lead_motif_candidates"),
@@ -1497,13 +1540,15 @@ def apply_variation_and_manifest(
 
     prog_degrees = prog["degrees"]
     rhythm_mode = rhythm_style["id"]
-    contour = str(spec.get("lead_topline_contour", motif_style["contour"]))
-    lead_dur_scale = min(1.0, float(spec.get("lead_duration_scale", archetype.get("lead_duration_scale", 0.9))))
-    arp_mode = str(spec.get("arp_pattern_mode", archetype.get("arp_pattern_mode", "octave_jump")))
-    piano_mode = str(spec.get("piano_motif_mode", archetype.get("piano_motif_mode", "spread")))
-    arp_cutoff_base = max(140, min(175, int(spec.get("arp_cutoff_base", archetype.get("arp_cutoff_base", 158)))))
-    mid_vel_target = max(94, min(112, int(spec.get("mid_bass_vel_target", 103))))
-    sub_vel_target = max(112, min(118, int(spec.get("sub_bass_vel_target", 114))))
+    contour = str(eff_spec.get("lead_topline_contour", motif_style["contour"]))
+    lead_dur_scale = min(1.0, float(eff_spec.get("lead_duration_scale", archetype.get("lead_duration_scale", 0.9))))
+    arp_mode = str(eff_spec.get("arp_pattern_mode", archetype.get("arp_pattern_mode", "octave_jump")))
+    piano_mode = str(eff_spec.get("piano_motif_mode", archetype.get("piano_motif_mode", "spread")))
+    base_cutoff = int(eff_spec.get("arp_cutoff_base", archetype.get("arp_cutoff_base", 158)))
+    cutoff_offset = 0 if "arp_cutoff_base" in eff_spec else int(directives.get("arp_cutoff_offset", 0))
+    arp_cutoff_base = max(140, min(175, base_cutoff + cutoff_offset))
+    mid_vel_target = max(94, min(112, int(eff_spec.get("mid_bass_vel_target", 103))))
+    sub_vel_target = max(112, min(118, int(eff_spec.get("sub_bass_vel_target", 114))))
 
     proj["meta"]["arrangement_archetype_id"] = archetype["id"]
     proj["meta"]["arrangement_archetype_name"] = archetype["name"]
@@ -2365,6 +2410,9 @@ def generate_track_json_with_gemini(
     prev_archetype: str | None = None,
     recent_motifs: list[dict[str, Any]] | None = None,
     generation_mode: str | None = None,
+    concept: dict[str, Any] | None = None,
+    exclude_concepts: set[str] | list[str] | None = None,
+    prev_concept: str | None = None,
 ) -> tuple[dict[str, Any], str, str]:
     """Generate a compact musical variation spec or Blueprint via Gemini API."""
     api_key = (os.environ.get("GEMINI_API_KEY_DSP") or os.environ.get("GEMINI_API_KEY", "")).strip()
@@ -2374,8 +2422,29 @@ def generate_track_json_with_gemini(
 
     eff_mode = (generation_mode or os.environ.get("GENERATION_MODE", "blueprint")).strip().lower()
     excluded_set = set(exclude_archetypes or ())
+    if concept is not None:
+        eff_concept = copy.deepcopy(concept)
+    else:
+        pre_arch, _ = select_arrangement_archetype(
+            {},
+            seed=seed,
+            exclude_archetypes=exclude_archetypes,
+            prev_archetype=prev_archetype,
+        )
+        eff_concept, _ = select_track_concept(
+            pre_arch["id"],
+            seed=seed,
+            exclude_concepts=exclude_concepts,
+            prev_concept=prev_concept,
+        )
+    directives = eff_concept.get("design_directives", {})
+    pref_keys = directives.get("preferred_keys") or ["Am", "Fm", "Dm", "Gm"]
+    pref_bpm = int(directives.get("preferred_bpm") or rng.choice([138, 138, 140]))
+    track_title = str(eff_concept.get("title") or f"Trance Concept CR-{index:02d}")
+
     blueprint_eligible = (eff_mode in ("blueprint", "blueprint_prototype")) and (
-        eff_mode == "blueprint_prototype" or BLUEPRINT_PROTOTYPE_ARCHETYPE not in excluded_set
+        eff_mode == "blueprint_prototype"
+        or (eff_concept.get("archetype_id") == BLUEPRINT_PROTOTYPE_ARCHETYPE and BLUEPRINT_PROTOTYPE_ARCHETYPE not in excluded_set)
     )
 
     if blueprint_eligible:
@@ -2386,9 +2455,15 @@ def generate_track_json_with_gemini(
             archetype_id=BLUEPRINT_PROTOTYPE_ARCHETYPE,
             recent_motifs=recent_motifs,
             validate_model_fn=validate_gemini_model_name,
+            concept=eff_concept,
         )
         if bp is not None:
-            proj = build_project_from_blueprint(bp, seed, inject_fx_fn=_inject_transition_fx_and_automation)
+            proj = build_project_from_blueprint(
+                bp,
+                seed,
+                inject_fx_fn=_inject_transition_fx_and_automation,
+                concept=eff_concept,
+            )
             return proj, f"Blueprint Gemini API ({bp_model})", ""
         if os.environ.get("BLUEPRINT_ALLOW_LOCAL_SYNTH", "0") == "1":
             local_bp = generate_deterministic_blueprint(
@@ -2396,15 +2471,21 @@ def generate_track_json_with_gemini(
                 seed=seed,
                 manifest_data=manifest_data,
                 archetype_id=BLUEPRINT_PROTOTYPE_ARCHETYPE,
+                concept=eff_concept,
             )
-            proj = build_project_from_blueprint(local_bp, seed, inject_fx_fn=_inject_transition_fx_and_automation)
+            proj = build_project_from_blueprint(
+                local_bp,
+                seed,
+                inject_fx_fn=_inject_transition_fx_and_automation,
+                concept=eff_concept,
+            )
             return proj, "Blueprint Local Prototype", bp_err
         fallback_reason = bp_err or "blueprint_gemini_unavailable"
         # Fall through to deterministic non-blueprint fallback (must NOT use blueprint mode)
         fallback_spec = {
-            "title": f"Aurora Ascent CR-{index:02d}",
-            "bpm": rng.choice([138, 138, 140]),
-            "key": rng.choice(["Am", "Fm", "Dm", "Gm"]),
+            "title": track_title,
+            "bpm": pref_bpm,
+            "key": rng.choice(pref_keys),
             "pitch_shift": rng.choice([-4, -2, 2, 3, 5]),
             "lead_rhythm_shift_beats": rng.choice([-0.25, 0.25, 0.5]),
             "mid_bass_vel_target": rng.randint(96, 108),
@@ -2419,9 +2500,12 @@ def generate_track_json_with_gemini(
             manifest_data=manifest_data,
             exclude_archetypes=exclude_archetypes,
             prev_archetype=prev_archetype,
+            concept=eff_concept,
+            exclude_concepts=exclude_concepts,
+            prev_concept=prev_concept,
         )
         proj.setdefault("meta", {})["is_blueprint_mode"] = False
-        return proj, "Structured Variation Fallback (Aurora Ascent Spec)", fallback_reason
+        return proj, f"Structured Variation Fallback ({track_title})", fallback_reason
 
     if api_key:
         raw_model = os.environ.get("GEMINI_MODEL")
@@ -2435,16 +2519,17 @@ def generate_track_json_with_gemini(
                 from google.genai import types
 
                 client = genai.Client(api_key=api_key)
-                keys = ["Am", "Fm", "Dm", "Gm"]
-                bpms = [138, 138, 140]
-                target_key = rng.choice(keys)
-                target_bpm = rng.choice(bpms)
+                target_key = rng.choice(pref_keys)
+                target_bpm = pref_bpm
 
                 prompt = (
                     f"Generate a compact Uplifting Trance musical variation JSON object for track #{index} (seed={api_seed}).\n"
-                    f"Make track #{index} musically distinct from other takes.\n"
+                    f"Concept: title='{track_title}', archetype='{eff_concept.get('archetype_id', '')}', "
+                    f"scene='{eff_concept.get('scene', '')}', emotion='{eff_concept.get('emotion', '')}', "
+                    f"reference_method='{eff_concept.get('reference_method', '')}'.\n"
+                    f"Make track #{index} musically distinct and aligned with this concept.\n"
                     f"Return ONLY a single JSON object with these exact keys:\n"
-                    f'- "title": "Aurora Ascent CR-{index:02d}"\n'
+                    f'- "title": {json.dumps(track_title)}\n'
                     f'- "bpm": {target_bpm}\n'
                     f'- "key": "{target_key}"\n'
                     f'- "pitch_shift": integer chosen from [-4, -2, 2, 3, 5]\n'
@@ -2482,6 +2567,9 @@ def generate_track_json_with_gemini(
                         manifest_data=manifest_data,
                         exclude_archetypes=exclude_archetypes,
                         prev_archetype=prev_archetype,
+                        concept=eff_concept,
+                        exclude_concepts=exclude_concepts,
+                        prev_concept=prev_concept,
                     )
                     return proj, f"Gemini API ({model_name})", ""
                 fallback_reason = "gemini_invalid_spec_structure"
@@ -2492,9 +2580,9 @@ def generate_track_json_with_gemini(
         fallback_reason = "GEMINI_API_KEY is not set"
 
     fallback_spec = {
-        "title": f"Aurora Ascent CR-{index:02d}",
-        "bpm": rng.choice([138, 138, 140]),
-        "key": rng.choice(["Am", "Fm", "Dm", "Gm"]),
+        "title": track_title,
+        "bpm": pref_bpm,
+        "key": rng.choice(pref_keys),
         "pitch_shift": rng.choice([-4, -2, 2, 3, 5]),
         "lead_rhythm_shift_beats": rng.choice([-0.25, 0.25, 0.5]),
         "mid_bass_vel_target": rng.randint(96, 108),
@@ -2509,8 +2597,11 @@ def generate_track_json_with_gemini(
         manifest_data=manifest_data,
         exclude_archetypes=exclude_archetypes,
         prev_archetype=prev_archetype,
+        concept=eff_concept,
+        exclude_concepts=exclude_concepts,
+        prev_concept=prev_concept,
     )
-    return proj, "Structured Variation Fallback (Aurora Ascent Spec)", fallback_reason
+    return proj, f"Structured Variation Fallback ({track_title})", fallback_reason
 
 
 def run_generator(
@@ -2524,25 +2615,54 @@ def run_generator(
     prev_main_lead_timbre: str | None = None,
     exclude_archetypes: set[str] | list[str] | None = None,
     prev_archetype: str | None = None,
+    concept: dict[str, Any] | None = None,
+    exclude_concepts: set[str] | list[str] | None = None,
+    prev_concept: str | None = None,
 ) -> tuple[pathlib.Path, dict[str, Any], pathlib.Path]:
     """Run one generation pass (JSON -> FLP) and return (flp_path, report_meta, json_path)."""
     work_dir.mkdir(parents=True, exist_ok=True)
     base_project = json.loads(BASE_JSON_PATH.read_text(encoding="utf-8"))
-    stem = stem_override or f"aurora_ascent_cr_t{take_idx:02d}_s{seed}"
-    json_path = work_dir / f"{stem}.json"
-    flp_path = work_dir / f"{stem}.flp"
 
     merged_excludes = set(exclude_archetypes or ())
+    merged_concept_excludes = set(exclude_concepts or ())
     eff_prev_archetype = prev_archetype
+    eff_prev_concept = prev_concept
     if reference_structures:
         for ref_s in reference_structures:
             ref_arch = str(ref_s.get("arrangement_archetype_id", "")).strip()
             if ref_arch and ref_arch != "unknown":
                 merged_excludes.add(ref_arch)
+            ref_con = str(ref_s.get("concept_id", "")).strip()
+            if ref_con and ref_con != "unknown":
+                merged_concept_excludes.add(ref_con)
         if not eff_prev_archetype:
             last_arch = str(reference_structures[-1].get("arrangement_archetype_id", "")).strip()
             if last_arch and last_arch != "unknown":
                 eff_prev_archetype = last_arch
+        if not eff_prev_concept:
+            last_con = str(reference_structures[-1].get("concept_id", "")).strip()
+            if last_con and last_con != "unknown":
+                eff_prev_concept = last_con
+
+    if concept is not None:
+        eff_concept = copy.deepcopy(concept)
+    else:
+        pre_arch, _ = select_arrangement_archetype(
+            {},
+            seed=seed,
+            exclude_archetypes=merged_excludes,
+            prev_archetype=eff_prev_archetype,
+        )
+        eff_concept, _ = select_track_concept(
+            pre_arch["id"],
+            seed=seed,
+            exclude_concepts=merged_concept_excludes,
+            prev_concept=eff_prev_concept,
+        )
+
+    stem = stem_override or f"{eff_concept['slug']}_cr_t{take_idx:02d}_s{seed}"
+    json_path = work_dir / f"{stem}.json"
+    flp_path = work_dir / f"{stem}.flp"
 
     eff_seed = seed
     reroll_count = 0
@@ -2567,6 +2687,9 @@ def run_generator(
             exclude_archetypes=merged_excludes,
             prev_archetype=eff_prev_archetype,
             recent_motifs=recent_motifs,
+            concept=eff_concept,
+            exclude_concepts=merged_concept_excludes,
+            prev_concept=eff_prev_concept,
         )
         eff_seed = cand_seed
         if reference_structures:
@@ -2758,6 +2881,16 @@ def run_generator(
         "arrangement_archetype_id": meta_info.get("arrangement_archetype_id", "unknown"),
         "arrangement_archetype_name": meta_info.get("arrangement_archetype_name", "unknown"),
         "arrangement_archetype_reason": meta_info.get("arrangement_archetype_reason", ""),
+        "track_title": meta_info.get("title", eff_concept.get("title", "")),
+        "concept_id": meta_info.get("concept_id", eff_concept.get("id", "unknown")),
+        "concept_title": meta_info.get("concept_title", eff_concept.get("title", "")),
+        "concept_slug": meta_info.get("concept_slug", eff_concept.get("slug", "")),
+        "concept_scene": meta_info.get("concept_scene", eff_concept.get("scene", "")),
+        "concept_emotion": meta_info.get("concept_emotion", eff_concept.get("emotion", "")),
+        "concept_reference_method": meta_info.get("concept_reference_method", eff_concept.get("reference_method", "")),
+        "concept_design_rationale": meta_info.get("concept_design_rationale", ""),
+        "concept_selection_reason": meta_info.get("concept_selection_reason", ""),
+        "cr_suffix": extract_cr_suffix(flp_path.name)[1],
         "lead_role_profile": meta_info.get("lead_role_profile", "default"),
         "fx_profile": meta_info.get("fx_profile", {}),
         "manifest_rules_applied": meta_info.get("manifest_rules_applied", {}),
@@ -2984,13 +3117,36 @@ def main() -> None:
 
     batch_md5s: set[str] = set()
     batch_archetypes: set[str] = set()
+    batch_concepts: set[str] = set()
     prev_archetype: str | None = (
         str(recent_structures[-1].get("arrangement_archetype_id", "")).strip() or None
         if recent_structures else None
     )
+    prev_concept: str | None = (
+        str(recent_structures[-1].get("concept_id", "")).strip() or None
+        if recent_structures else None
+    )
+    recent_concept_ids: set[str] = {
+        str(s.get("concept_id", "")).strip()
+        for s in recent_structures
+        if isinstance(s, dict) and str(s.get("concept_id", "")).strip() not in ("", "unknown")
+    }
     prev_main_lead_timbre: str | None = None
     for i in range(1, track_count + 1):
-        base_stem = f"aurora_ascent_cr_{batch_id}_t{i:02d}"
+        seed_0 = derive_seed(batch_id, i, 0)
+        pre_arch, _ = select_arrangement_archetype(
+            {},
+            seed=seed_0,
+            exclude_archetypes=batch_archetypes,
+            prev_archetype=prev_archetype,
+        )
+        pre_concept, _ = select_track_concept(
+            pre_arch["id"],
+            seed=seed_0,
+            exclude_concepts=batch_concepts | recent_concept_ids,
+            prev_concept=prev_concept,
+        )
+        base_stem = f"{pre_concept['slug']}_cr_{batch_id}_t{i:02d}"
         stem = ensure_unique_drive_stem(drive_service, drive_folder_id, base_stem)
         flp_path = WORK_DIR / f"{stem}.flp"
         json_path = WORK_DIR / f"{stem}.json"
@@ -3015,6 +3171,9 @@ def main() -> None:
                 prev_main_lead_timbre=prev_main_lead_timbre,
                 exclude_archetypes=batch_archetypes,
                 prev_archetype=prev_archetype,
+                concept=pre_concept,
+                exclude_concepts=batch_concepts | recent_concept_ids,
+                prev_concept=prev_concept,
             )
             if report_meta.get("flp_skipped") or not flp_path.is_file():
                 dedup_status = "SKIPPED_MIDI_FAIL"
@@ -3034,6 +3193,10 @@ def main() -> None:
         if chosen_arch and chosen_arch != "unknown":
             batch_archetypes.add(chosen_arch)
             prev_archetype = chosen_arch
+        chosen_concept = str(report_meta.get("concept_id", "")).strip()
+        if chosen_concept and chosen_concept != "unknown":
+            batch_concepts.add(chosen_concept)
+            prev_concept = chosen_concept
         prev_main_lead_timbre = str(report_meta.get("main_lead_timbre", "synth"))
         cur_sig = report_meta.get("structure_signature")
         if isinstance(cur_sig, dict):

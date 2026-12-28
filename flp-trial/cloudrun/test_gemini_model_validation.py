@@ -69,7 +69,8 @@ class GeminiModelValidationTest(unittest.TestCase):
                     seed=12345,
                 )
 
-        self.assertEqual(source_mode, "Structured Variation Fallback (Aurora Ascent Spec)")
+        self.assertTrue(source_mode.startswith("Structured Variation Fallback ("), source_mode)
+        self.assertNotIn("Aurora Ascent", source_mode)
         self.assertIn("invalid_gemini_model: contains_whitespace", fallback_reason)
         self.assertIn(repr(bad_value), fallback_reason)
         self.assertIn(repr(bad_value), buf.getvalue())
