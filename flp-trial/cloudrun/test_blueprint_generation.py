@@ -101,8 +101,29 @@ class TestBlueprintGeneration(unittest.TestCase):
                     self.assertIn("設計図方式 (blueprint_v1)", report_md)
                     self.assertIn("設計図 vs FLP実体", report_md)
                     self.assertIn("直近曲とのモチーフ類似度", report_md)
+                    self.assertIn("役割別バッチ生成 & 依存順序検証", report_md)
+                    self.assertIn("pad_progression -> melody -> lead -> rhythm_arp", report_md)
+
+                    # Role-batch anti-regression checks
+                    mval = report_meta.get("midi_validation", {})
+                    if mval:
+                        self.assertTrue(mval["chords_7th"]["pass"], mval["chords_7th"])
+                        self.assertFalse(mval["chords_7th"]["all_chords_7th_detected"])
+                        self.assertTrue(mval["piano_consecutive"]["pass"], mval["piano_consecutive"])
+                        self.assertTrue(mval["single_accent"]["pass"], mval["single_accent"])
+                        self.assertTrue(mval["register_separation"]["pass"], mval["register_separation"])
 
                     bp = report_meta["blueprint"]
+                    self.assertEqual(
+                        bp["role_batches"]["dependency_order"],
+                        ["pad_progression", "melody", "lead", "rhythm_arp"],
+                    )
+                    self.assertLessEqual(bp["motif"]["max_consecutive_same_pitch"], 2)
+                    self.assertFalse(bp["lead_roles"]["main_lead"]["register_split"])
+                    self.assertFalse(bp["lead_roles"]["lead_accent"]["enabled"])
+                    self.assertIn("aggression", bp["chord_progression"])
+                    self.assertIn("fill_style", bp["rhythm"])
+                    self.assertTrue(bp["rhythm"]["arp_chord_sway"])
                     motifs.append(bp["motif"])
                     section_sigs.append(tuple((s["kind"], s["bars"]) for s in bp["sections"]))
                     refs.append(report_meta["structure_signature"])
@@ -110,6 +131,84 @@ class TestBlueprintGeneration(unittest.TestCase):
             # Verify 3 tracks are structurally or motivically distinct
             self.assertEqual(len({tuple(m["pitches"]) for m in motifs}), 3)
             self.assertGreaterEqual(len(set(section_sigs)), 2)
+
+    def test_role_manifest_filtering_and_isolated_batch_fallback(self) -> None:
+        # 1. Each role batch receives ONLY its own Manifest rule keys
+        pad_keys, _ = blueprint.extract_role_manifest_rules("pad_progression", self.manifest_data)
+        mel_keys, _ = blueprint.extract_role_manifest_rules("melody", self.manifest_data)
+        lead_keys, _ = blueprint.extract_role_manifest_rules("lead", self.manifest_data)
+        rhy_keys, _ = blueprint.extract_role_manifest_rules("rhythm_arp", self.manifest_data)
+        self.assertTrue(set(pad_keys).isdisjoint(set(lead_keys)))
+        self.assertTrue(set(mel_keys).isdisjoint(set(rhy_keys)))
+
+        # 2. If melody batch fails Gemini (even after retry), ONLY melody falls back; others succeed
+        call_log: list[str] = []
+
+        def fake_gemini(model_name: str, api_key: str, prompt: str, api_seed: int) -> str:
+            if "[Batch 1/4: pad_progression]" in prompt:
+                call_log.append("pad_progression")
+                return json.dumps({
+                    "sections": [
+                        {"name": "Intro", "kind": "intro", "bars": 16},
+                        {"name": "Buildup 1", "kind": "buildup", "bars": 16},
+                        {"name": "Drop 1", "kind": "drop", "bars": 24},
+                        {"name": "Breakdown", "kind": "break", "bars": 24},
+                        {"name": "Outro", "kind": "outro", "bars": 16},
+                    ],
+                    "chord_progression": {
+                        "id": "custom_prog",
+                        "label": "vi-IV-I-V",
+                        "degrees": [5, 3, 0, 4],
+                        "aggression": "adventurous",
+                        "aggression_score": 0.85,
+                        "seventh_chord_positions": [2],
+                    },
+                })
+            if "[Batch 2/4: melody]" in prompt:
+                call_log.append("melody_fail")
+                return "{invalid json"
+            if "[Batch 3/4: lead]" in prompt:
+                call_log.append("lead")
+                return json.dumps({
+                    "lead_roles": {
+                        "main_lead": {"preset": "Sytrus_Lead_FatSaw.fst", "sections": ["drop"], "role": "motif_handoff_lead", "register_split": False, "sustain_synth": True},
+                        "sub_lead": {"preset": "Sytrus_Lead_Solist.fst", "sections": ["drop"], "role": "call_response_counter", "independent_counter": True},
+                        "lead_accent": {"preset": "Sytrus_Lead_Hypersaw.fst", "sections": [], "role": "disabled_no_single_accent", "enabled": False, "single_hit_prohibited": True},
+                    }
+                })
+            call_log.append("rhythm_arp")
+            return json.dumps({
+                "rhythm": {
+                    "mode": "offbeat_open_ride",
+                    "kick_vel": 127,
+                    "mid_bass_pattern": "rolling_16th",
+                    "mid_bass_vel": 104,
+                    "sub_bass_vel": 114,
+                    "hat_density": 0.85,
+                    "fill_style": "tom_cascade",
+                    "arp_chord_sway": True,
+                    "arp_section_density": {"break": 0.5, "buildup": 0.75, "drop": 1.0},
+                },
+                "arp_cutoff_base": 156,
+            })
+
+        bp, _, batch_meta = blueprint.generate_blueprint_role_batches(
+            index=1,
+            seed=4242,
+            manifest_data=self.manifest_data,
+            allow_gemini=True,
+            gemini_call_fn=fake_gemini,
+            max_retries_per_batch=1,
+        )
+        self.assertEqual(bp["chord_progression"]["aggression"], "adventurous")
+        self.assertEqual(bp["rhythm"]["fill_style"], "tom_cascade")
+        self.assertEqual(len(batch_meta["batch_fallbacks"]), 1)
+        self.assertEqual(batch_meta["batch_fallbacks"][0]["batch"], "melody")
+        self.assertFalse(bp["role_batches"]["batches"]["pad_progression"]["fallback_used"])
+        self.assertTrue(bp["role_batches"]["batches"]["melody"]["fallback_used"])
+        self.assertEqual(bp["role_batches"]["batches"]["melody"]["retries"], 1)
+        self.assertFalse(bp["role_batches"]["batches"]["lead"]["fallback_used"])
+        self.assertFalse(bp["role_batches"]["batches"]["rhythm_arp"]["fallback_used"])
 
     def test_fallback_is_explicitly_marked_non_blueprint(self) -> None:
         base_proj = json.loads(main.BASE_JSON_PATH.read_text(encoding="utf-8"))

@@ -659,10 +659,12 @@ def validate_midi(
             else:
                 non_seventh_chords += 1
 
-    all_chords_7th_ok = total_chords > 0 and non_seventh_chords == 0
-    if not all_chords_7th_ok:
+    # Avoid all-7th chords: 7th should be used at key positions only, not on every chord
+    all_chords_7th_detected = total_chords >= 2 and non_seventh_chords == 0
+    chords_7th_ok = total_chords > 0 and not all_chords_7th_detected
+    if not chords_7th_ok:
         fail_reasons.append(
-            f"All chords 7th failed: {seventh_chords}/{total_chords} chords are 7th (non_7th={non_seventh_chords})"
+            f"All chords 7th detected (prohibited): {seventh_chords}/{total_chords} chords are 7th (non_7th={non_seventh_chords})"
         )
 
     # 6. Structure identity from MIDI
@@ -706,7 +708,8 @@ def validate_midi(
             "max_consecutive_any_pitch": max_consec_any,
         },
         "chords_7th": {
-            "pass": all_chords_7th_ok,
+            "pass": chords_7th_ok,
+            "all_chords_7th_detected": all_chords_7th_detected,
             "total_chords": total_chords,
             "seventh_chords": seventh_chords,
             "non_seventh_chords": non_seventh_chords,

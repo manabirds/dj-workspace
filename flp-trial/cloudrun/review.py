@@ -351,6 +351,28 @@ def build_report_md(
                 f"- **設計図 vs FLP実体 (セクション小節数)**: 設計図={bp_match.get('section_bars_blueprint', '?')}b / FLP={bp_match.get('section_bars_flp', '?')}b ({'PASS' if bp_match.get('section_bars_match') else 'FAIL'})",
                 f"- **設計図 vs FLP実体 (モチーフ音高列)**: 一致={bp_match.get('motif_matched_count', 0)}/{bp_match.get('motif_total_count', 0)} ({bp_match.get('motif_match_pct', 0)}%, seq={bp_match.get('motif_sequence_present', False)}, {'PASS' if bp_match.get('motif_match') else 'FAIL'})",
             ])
+        role_batches = bp_data.get("role_batches") or {}
+        if role_batches:
+            dep_order = " -> ".join(role_batches.get("dependency_order") or [])
+            bf_list = role_batches.get("batch_fallbacks") or []
+            bf_str = ", ".join(f"{b['batch']}({b['reason']})" for b in bf_list) if bf_list else "none"
+            lines.extend([
+                "",
+                "## 役割別バッチ生成 & 依存順序検証",
+                f"- **バッチ依存順序 (前段上書き禁止)**: `{dep_order}`",
+                f"- **バッチ別fallback発生**: {bf_str}",
+                "",
+                "| Batch | Order | Output Summary | Manifest Rules Used | Fallback |",
+                "| :--- | ---: | :--- | :--- | :--- |",
+            ])
+            batches_map = role_batches.get("batches") or {}
+            for bname in (role_batches.get("dependency_order") or list(batches_map.keys())):
+                binfo = batches_map.get(bname) or {}
+                b_rules = ", ".join(f"`{k}`" for k in (binfo.get("manifest_rules_used") or [])) or "none"
+                b_fb = f"YES ({binfo.get('fallback_reason', 'unknown')})" if binfo.get("fallback_used") else "NO"
+                lines.append(
+                    f"| `{bname}` | {binfo.get('order', '-')} | {binfo.get('summary', 'n/a')} | {b_rules} | {b_fb} |"
+                )
     else:
         lines.append("- **注記**: この曲は設計図方式（blueprint_v1）ではなく、従来方式またはfallbackで生成されました。")
 
@@ -380,7 +402,7 @@ def build_report_md(
             f"- **音域分割**: {'PASS' if reg_sep.get('pass') else 'FAIL'} ({'; '.join(reg_sep.get('issues', [])) or 'OK'})",
             f"- **単発アクセント**: {'PASS' if sing_acc.get('pass') else 'FAIL'} (break_single_snare={sing_acc.get('break_single_snare_count', 0)}, isolated_lead_accent={sing_acc.get('isolated_lead_accent_count', 0)}/{sing_acc.get('lead_accent_total', 0)})",
             f"- **ピアノ同一音高最大連続回数**: {'PASS' if p_con.get('pass') else 'FAIL'} (top_pitch={p_con.get('max_consecutive_top_pitch', 0)}, any_pitch={p_con.get('max_consecutive_any_pitch', 0)})",
-            f"- **全コード7th**: {'PASS' if c7.get('pass') else 'FAIL'} ({c7.get('seventh_chords', 0)}/{c7.get('total_chords', 0)} chords, non_7th={c7.get('non_seventh_chords', 0)})",
+            f"- **全コード7th回避**: {'PASS' if c7.get('pass') else 'FAIL'} (7th={c7.get('seventh_chords', 0)}/{c7.get('total_chords', 0)} chords, non_7th={c7.get('non_seventh_chords', 0)})",
             f"- **構成同一性 (MIDI実体)**: {'PASS' if sid.get('pass') else 'FAIL'} (identical={sid.get('identical', False)})",
         ])
         if midi_val.get("fail_reasons"):

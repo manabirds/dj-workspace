@@ -138,6 +138,53 @@ MANIFEST_BLUEPRINT_RULE_KEYS = [
     "trial_candidates_2026_12_24_c",
 ]
 
+BATCH_DEPENDENCY_ORDER: tuple[str, ...] = (
+    "pad_progression",
+    "melody",
+    "lead",
+    "rhythm_arp",
+)
+
+ROLE_MANIFEST_RULE_KEYS: dict[str, list[str]] = {
+    "pad_progression": [
+        "harmony_rules",
+        "harmony_breaking_rules",
+        "arrangement_rules",
+        "arrangement_pacing",
+        "trial_candidates_2026_12_24_c",
+    ],
+    "melody": [
+        "melody_rules",
+        "reference_derived_rules_v3",
+        "deadline_technique",
+        "trial_candidates_2026_12_24_web",
+    ],
+    "lead": [
+        "lead_rules",
+        "lead_rules_v9",
+        "lead_rules_v14",
+        "lead_thickness_rules",
+        "lead_clean_rule",
+        "lead_direction",
+    ],
+    "rhythm_arp": [
+        "rhythm_and_bass_rules",
+        "rhythm_rules",
+        "mid_bass_rules",
+        "arp_main_lead_method_2026_12_17",
+        "filter_rules",
+        "fx_transition_rules",
+        "fx_rules",
+    ],
+}
+
+BATCH_OWNED_KEYS: dict[str, tuple[str, ...]] = {
+    "pad_progression": ("title", "bpm", "key", "sections", "chord_progression"),
+    "melody": ("motif",),
+    "lead": ("lead_roles",),
+    "rhythm_arp": ("rhythm", "fx_policy"),
+}
+
 
 def _midi_to_pitch(midi_num: int) -> str:
     m = max(0, min(127, int(midi_num)))
@@ -211,6 +258,62 @@ def extract_manifest_rule_summaries(
             else:
                 snippets.append(f"- {k}: {str(val)[:80]}")
     return used_keys, "\n".join(snippets[:8])
+
+
+def extract_role_manifest_rules(
+    role_name: str,
+    manifest_data: dict[str, Any] | None,
+    archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
+) -> tuple[list[str], str]:
+    """Extract ONLY the Manifest rule keys relevant to a specific role batch.
+
+    Ensures each batch receives focused rules without diluting judgment with unrelated rules.
+    """
+    allowed_keys = ROLE_MANIFEST_RULE_KEYS.get(role_name, [])
+    if not manifest_data:
+        return list(allowed_keys), f"Apply standard {role_name} Uplifting Trance rules (archetype={archetype_id})."
+
+    used_keys: list[str] = []
+    snippets: list[str] = []
+    for k in allowed_keys:
+        if k in manifest_data:
+            used_keys.append(k)
+            val = manifest_data[k]
+            if isinstance(val, dict):
+                sub_keys = list(val.keys())[:6]
+                snippets.append(f"- {k}: {', '.join(sub_keys)}")
+            elif isinstance(val, list):
+                snippets.append(f"- {k}: {len(val)} items")
+            else:
+                snippets.append(f"- {k}: {str(val)[:100]}")
+
+    if not used_keys:
+        return list(allowed_keys), f"Apply standard {role_name} Uplifting Trance rules (archetype={archetype_id})."
+    return used_keys, "\n".join(snippets)
+
+
+def _compute_max_consecutive_same_pitch(pitches: list[str]) -> int:
+    """Compute max consecutive identical pitch strings in a melodic sequence."""
+    max_run = 0
+    cur_run = 0
+    prev = None
+    for p in pitches:
+        p_norm = str(p).strip()
+        cur_run = (cur_run + 1) if p_norm == prev else 1
+        prev = p_norm
+        if cur_run > max_run:
+            max_run = cur_run
+    return max_run
+
+
+def _assert_prior_keys_unchanged(
+    locked_snapshot: dict[str, Any],
+    bp: dict[str, Any],
+) -> None:
+    """Guard against a downstream batch overwriting any locked upstream batch output."""
+    for key, expected_val in locked_snapshot.items():
+        if bp.get(key) != expected_val:
+            raise ValueError(f"Batch overwrite violation on locked key '{key}'")
 
 
 def build_blueprint_prompt(
@@ -338,16 +441,33 @@ def parse_and_validate_blueprint(
         return None, "blueprint_missing_drop_section"
     bp["sections"] = norm_secs
 
-    # Validate & normalize chord progression
+    # Validate & normalize chord progression (avoid all-7th chords; 7th at key positions only)
     cp = bp.get("chord_progression", {})
     degs = cp.get("degrees", [5, 3, 0, 4])
     if not isinstance(degs, list) or len(degs) < 4:
         degs = [5, 3, 0, 4]
     degs = [int(d) % 7 for d in degs[:4]]
+    agg_level = str(cp.get("aggression", "balanced")).strip().lower()
+    if agg_level not in ("conservative", "balanced", "adventurous"):
+        agg_level = "balanced"
+    agg_score = float(cp.get("aggression_score", {"conservative": 0.3, "balanced": 0.55, "adventurous": 0.82}[agg_level]))
+    agg_score = round(max(0.0, min(1.0, agg_score)), 2)
+    raw_7th = cp.get("seventh_chord_positions", [2])
+    if not isinstance(raw_7th, list):
+        raw_7th = [2]
+    sev_pos = sorted({int(x) % 4 for x in raw_7th if isinstance(x, (int, float))})
+    if not sev_pos:
+        sev_pos = [2]
+    if len(sev_pos) >= 4:
+        sev_pos = sev_pos[:2]
     bp["chord_progression"] = {
         "id": str(cp.get("id", "bp_prog")),
         "label": str(cp.get("label", _format_chord_progression(target_key, degs))),
         "degrees": degs,
+        "aggression": agg_level,
+        "aggression_score": agg_score,
+        "seventh_chord_positions": sev_pos,
+        "voicing_style": str(cp.get("voicing_style", "open_triad_with_key_7ths")),
     }
 
     # Validate & normalize motif (snap pitches to target scale, enforce call-response window)
@@ -387,12 +507,15 @@ def parse_and_validate_blueprint(
         max_dur = max(0.25, min(dur, 10.0 - sb))
         dedup_pairs.append((sb, max_dur, p_str))
 
+    norm_pitches = [p for _, _, p in dedup_pairs]
+    max_consec = _compute_max_consecutive_same_pitch(norm_pitches)
     bp["motif"] = {
-        "pitches": [p for _, _, p in dedup_pairs],
+        "pitches": norm_pitches,
         "start_beats": [sb for sb, _, _ in dedup_pairs],
         "durations": [dur for _, dur, _ in dedup_pairs],
         "rest_windows": motif.get("rest_windows") or [[10.0, 16.0]],
         "contour": str(motif.get("contour", "arch")),
+        "max_consecutive_same_pitch": max_consec,
     }
 
     # Normalize rhythm & velocities (Manifest standards)
@@ -400,6 +523,15 @@ def parse_and_validate_blueprint(
     mb_pat = str(rhy.get("mid_bass_pattern", "rolling_16th"))
     if mb_pat not in ("rolling_16th", "offbeat_gallop", "syncopated_16th"):
         mb_pat = "rolling_16th"
+    fill_style = str(rhy.get("fill_style", "snare_roll_build"))
+    if fill_style not in ("snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"):
+        fill_style = "snare_roll_build"
+    raw_sec_dens = rhy.get("arp_section_density") if isinstance(rhy.get("arp_section_density"), dict) else {}
+    arp_sec_dens = {
+        "break": round(max(0.25, min(1.0, float(raw_sec_dens.get("break", 0.5)))), 2),
+        "buildup": round(max(0.5, min(1.0, float(raw_sec_dens.get("buildup", 0.75)))), 2),
+        "drop": round(max(0.75, min(1.0, float(raw_sec_dens.get("drop", 1.0)))), 2),
+    }
     bp["rhythm"] = {
         "mode": str(rhy.get("mode", "offbeat_open_ride")),
         "kick_vel": 127,
@@ -407,6 +539,9 @@ def parse_and_validate_blueprint(
         "mid_bass_vel": max(94, min(112, int(rhy.get("mid_bass_vel", 102)))),
         "sub_bass_vel": max(112, min(118, int(rhy.get("sub_bass_vel", 114)))),
         "hat_density": max(0.4, min(1.0, float(rhy.get("hat_density", 0.85)))),
+        "fill_style": fill_style,
+        "arp_chord_sway": bool(rhy.get("arp_chord_sway", True)),
+        "arp_section_density": arp_sec_dens,
     }
 
     # Normalize lead_roles & fx_policy
@@ -414,12 +549,46 @@ def parse_and_validate_blueprint(
     lr = bp.get("lead_roles") if isinstance(bp.get("lead_roles"), dict) else {}
     arp_cfg = lr.get("arp") if isinstance(lr.get("arp"), dict) else {}
     cutoff_base = max(140, min(175, int(arp_cfg.get("cutoff_base", arch_def.get("arp_cutoff_base", 154)))))
+    main_lead_cfg = dict(lr.get("main_lead") or {})
+    main_preset = str(main_lead_cfg.get("preset") or arch_def["main_lead_preset"])
+    # Drop default must be sustain synth, never Classic Pluck
+    if "pluck" in main_preset.lower():
+        main_preset = arch_def["main_lead_preset"]
+    main_lead_norm = {
+        "preset": main_preset,
+        "sections": main_lead_cfg.get("sections") or ["drop"],
+        "role": str(main_lead_cfg.get("role") or "motif_handoff_lead"),
+        "register_split": False,
+        "sustain_synth": True,
+    }
+    sub_lead_cfg = dict(lr.get("sub_lead") or {})
+    sub_lead_norm = {
+        "preset": str(sub_lead_cfg.get("preset") or "Sytrus_Lead_Solist.fst"),
+        "sections": sub_lead_cfg.get("sections") or ["drop"],
+        "role": str(sub_lead_cfg.get("role") or "call_response_counter"),
+        "independent_counter": True,
+    }
+    accent_cfg = dict(lr.get("lead_accent") or {})
+    accent_norm = {
+        "preset": str(accent_cfg.get("preset") or "Sytrus_Lead_Hypersaw.fst"),
+        "sections": accent_cfg.get("sections") or [],
+        "role": str(accent_cfg.get("role") or "disabled_no_single_accent"),
+        "enabled": bool(accent_cfg.get("enabled", False)),
+        "single_hit_prohibited": True,
+    }
     bp["lead_roles"] = {
-        "main_lead": lr.get("main_lead") or {"preset": arch_def["main_lead_preset"], "sections": ["drop"], "role": "motif_handoff_lead"},
-        "sub_lead": lr.get("sub_lead") or {"preset": "Sytrus_Lead_Solist.fst", "sections": ["drop"], "role": "call_response_counter"},
-        "lead_accent": lr.get("lead_accent") or {"preset": "Sytrus_Lead_Hypersaw.fst", "sections": ["drop2"], "role": "peak_octave_accent"},
+        "main_lead": main_lead_norm,
+        "sub_lead": sub_lead_norm,
+        "lead_accent": accent_norm,
         "piano": lr.get("piano") or {"preset": "Sytrus_Piano_Grand.fst", "sections": ["break", "buildup"], "role": "motif_presentation"},
-        "arp": {"preset": "Sytrus_Pluck_Trance2.fst", "sections": ["buildup", "drop", "break"], "role": "motif_topline_arp", "cutoff_base": cutoff_base},
+        "arp": {
+            "preset": "Sytrus_Pluck_Trance2.fst",
+            "sections": ["buildup", "drop", "break"],
+            "role": "motif_topline_arp",
+            "cutoff_base": cutoff_base,
+            "chord_sway": bp["rhythm"]["arp_chord_sway"],
+            "section_density": arp_sec_dens,
+        },
     }
 
     fxp = bp.get("fx_policy") if isinstance(bp.get("fx_policy"), dict) else {}
@@ -443,80 +612,14 @@ def parse_and_validate_blueprint(
     return bp, ""
 
 
-def generate_blueprint_with_gemini(
+def _deterministic_batch_pad_progression(
     index: int,
     seed: int,
-    manifest_data: dict[str, Any] | None = None,
-    archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
-    recent_motifs: list[dict[str, Any]] | None = None,
-    validate_model_fn: Any = None,
-) -> tuple[dict[str, Any] | None, str, str]:
-    """Call Gemini to generate a compact Blueprint JSON. Returns (blueprint, model_name, fallback_reason)."""
-    import os
-
-    api_key = (os.environ.get("GEMINI_API_KEY_DSP") or os.environ.get("GEMINI_API_KEY", "")).strip()
-    if not api_key:
-        return None, "", "GEMINI_API_KEY is not set"
-
-    raw_model = os.environ.get("GEMINI_MODEL")
-    if validate_model_fn is not None:
-        model_name, model_err = validate_model_fn(raw_model)
-        if model_err:
-            print(f"[WARN] Invalid GEMINI_MODEL for track {index}: actual={raw_model!r} reason={model_err}")
-            return None, "", f"invalid_gemini_model: {model_err} (actual={raw_model!r})"
-    else:
-        model_name = (raw_model or "gemini-3.5-flash-lite").strip()
-
-    rng = random.Random(seed)
-    target_key = rng.choice(["Am", "Fm", "Dm", "Gm"])
-    target_bpm = rng.choice([138, 138, 140])
-    prompt, used_keys = build_blueprint_prompt(
-        index=index,
-        seed=seed,
-        target_key=target_key,
-        target_bpm=target_bpm,
-        archetype_id=archetype_id,
-        manifest_data=manifest_data,
-        recent_motifs=recent_motifs,
-    )
-    api_seed = (seed & 0x7FFFFFFF) or 1
-
-    try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=api_key)
-        resp = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.85,
-                seed=api_seed,
-                max_output_tokens=2048,
-            ),
-        )
-        bp, err = parse_and_validate_blueprint(resp.text, manifest_data=manifest_data, fallback_keys=used_keys)
-        if bp is None:
-            return None, model_name, f"gemini_blueprint_invalid: {err}"
-        return bp, model_name, ""
-    except Exception as exc:
-        return None, model_name, f"gemini_blueprint_error: {exc}"
-
-
-def generate_deterministic_blueprint(
-    index: int,
-    seed: int,
-    manifest_data: dict[str, Any] | None = None,
-    archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
+    target_key: str,
+    target_bpm: int,
+    archetype_id: str,
 ) -> dict[str, Any]:
-    """Synthesize a valid, seed-distinct Blueprint JSON locally (for prototype tests/audition)."""
-    rng = random.Random(seed ^ 0xA51F3E7B)
-    target_key = rng.choice(["Am", "Fm", "Dm", "Gm"])
-    target_bpm = rng.choice([138, 138, 140])
-    _, scale_pcs, degrees = _key_scale_info(target_key)
-    used_keys, _ = extract_manifest_rule_summaries(manifest_data, archetype_id)
-
+    """Batch 1 (local): decide sections, chord progression, aggression, and key 7th positions."""
     section_templates = [
         [
             {"name": "Intro", "kind": "intro", "bars": 16},
@@ -545,17 +648,44 @@ def generate_deterministic_blueprint(
             {"name": "Drop 2", "kind": "drop", "bars": 28},
             {"name": "Outro", "kind": "outro", "bars": 16},
         ],
+        [
+            {"name": "Intro", "kind": "intro", "bars": 12},
+            {"name": "Buildup 1", "kind": "buildup", "bars": 12},
+            {"name": "Drop 1", "kind": "drop", "bars": 20},
+            {"name": "Breakdown", "kind": "break", "bars": 16},
+            {"name": "Buildup 2", "kind": "buildup", "bars": 12},
+            {"name": "Drop 2", "kind": "drop", "bars": 24},
+            {"name": "Outro", "kind": "outro", "bars": 12},
+        ],
     ]
-    sections = copy.deepcopy(section_templates[(seed + index) % len(section_templates)])
+    sections = copy.deepcopy(section_templates[(seed + index * 3) % len(section_templates)])
 
     prog_choices = [
-        {"id": "emotional_vi_iii_vii_iv", "label": "vi-III-VII-IV", "degrees": [5, 2, 6, 3]},
-        {"id": "classic_vi_iv_i_v", "label": "vi-IV-I-V", "degrees": [5, 3, 0, 4]},
-        {"id": "euphoric_i_vii_vi_vii", "label": "i-VII-VI-VII", "degrees": [0, 6, 5, 6]},
-        {"id": "driving_i_iv_vi_v", "label": "i-iv-VI-V", "degrees": [0, 3, 5, 4]},
+        {"id": "emotional_vi_iii_vii_iv", "label": "vi-III-VII-IV", "degrees": [5, 2, 6, 3], "aggression": "balanced", "aggression_score": 0.55, "seventh_chord_positions": [2]},
+        {"id": "classic_vi_iv_i_v", "label": "vi-IV-I-V", "degrees": [5, 3, 0, 4], "aggression": "conservative", "aggression_score": 0.35, "seventh_chord_positions": [3]},
+        {"id": "euphoric_i_vii_vi_vii", "label": "i-VII-VI-VII", "degrees": [0, 6, 5, 6], "aggression": "adventurous", "aggression_score": 0.78, "seventh_chord_positions": [1, 3]},
+        {"id": "driving_i_iv_vi_v", "label": "i-iv-VI-V", "degrees": [0, 3, 5, 4], "aggression": "balanced", "aggression_score": 0.62, "seventh_chord_positions": [2]},
     ]
     prog = copy.deepcopy(prog_choices[(seed // 7 + index) % len(prog_choices)])
+    prog["voicing_style"] = "open_triad_with_key_7ths"
+    return {
+        "title": f"Aurora Ascent BP-{index:02d}",
+        "bpm": target_bpm,
+        "key": target_key,
+        "arrangement_archetype_id": archetype_id,
+        "sections": sections,
+        "chord_progression": prog,
+    }
 
+
+def _deterministic_batch_melody(
+    index: int,
+    seed: int,
+    locked_bp: dict[str, Any],
+) -> dict[str, Any]:
+    """Batch 2 (local): decide piano/lead melodic motif from locked key & progression."""
+    target_key = locked_bp["key"]
+    _, scale_pcs, degrees = _key_scale_info(target_key)
     motif_contours = [
         ("arch", [0, 2, 4, 6, 5, 4, 2, 1], [0.0, 1.5, 3.0, 4.0, 5.5, 7.0, 8.0, 9.0], [1.0, 1.0, 0.75, 1.0, 1.0, 0.75, 0.75, 0.75]),
         ("ascending", [0, 1, 2, 4, 3, 5, 6, 7], [0.0, 1.0, 2.0, 3.5, 4.5, 6.0, 7.5, 8.5], [0.75, 0.75, 1.0, 0.75, 1.0, 1.0, 0.75, 1.0]),
@@ -570,27 +700,74 @@ def generate_deterministic_blueprint(
         pc = degrees[d % 7]
         midi_val = _clamp_register(12 * (base_oct + 1 + oct_shift) + pc, 64, 84, scale_pcs)
         pitches.append(_midi_to_pitch(midi_val))
-
-    rhythm_modes = ["offbeat_open_ride", "classic_16th_drive", "sparse_anthem_groove"]
-    mb_patterns = ["rolling_16th", "offbeat_gallop", "syncopated_16th"]
-
-    raw_bp = {
-        "schema_version": "1.0",
-        "generation_mode": "blueprint_v1",
-        "title": f"Aurora Ascent BP-{index:02d}",
-        "bpm": target_bpm,
-        "key": target_key,
-        "arrangement_archetype_id": archetype_id,
-        "manifest_rules_used": used_keys,
-        "sections": sections,
-        "chord_progression": prog,
+    return {
         "motif": {
             "pitches": pitches,
             "start_beats": starts,
             "durations": durs,
             "rest_windows": [[10.0, 16.0]],
             "contour": contour_name,
-        },
+            "max_consecutive_same_pitch": _compute_max_consecutive_same_pitch(pitches),
+        }
+    }
+
+
+def _deterministic_batch_lead(
+    archetype_id: str,
+) -> dict[str, Any]:
+    """Batch 3 (local): decide main/sub lead call-and-response without register split or single accents."""
+    arch_def = ARRANGEMENT_ARCHETYPES.get(archetype_id, ARRANGEMENT_ARCHETYPES[BLUEPRINT_PROTOTYPE_ARCHETYPE])
+    main_preset = arch_def["main_lead_preset"]
+    if "pluck" in main_preset.lower():
+        main_preset = "Sytrus_Lead_FatSaw.fst"
+    return {
+        "lead_roles": {
+            "main_lead": {
+                "preset": main_preset,
+                "sections": ["drop"],
+                "role": "motif_handoff_lead",
+                "register_split": False,
+                "sustain_synth": True,
+            },
+            "sub_lead": {
+                "preset": "Sytrus_Lead_Solist.fst",
+                "sections": ["drop"],
+                "role": "call_response_counter",
+                "independent_counter": True,
+            },
+            "lead_accent": {
+                "preset": "Sytrus_Lead_Hypersaw.fst",
+                "sections": [],
+                "role": "disabled_no_single_accent",
+                "enabled": False,
+                "single_hit_prohibited": True,
+            },
+            "piano": {
+                "preset": "Sytrus_Piano_Grand.fst",
+                "sections": ["break", "buildup"],
+                "role": "motif_presentation",
+            },
+            "arp": {
+                "preset": "Sytrus_Pluck_Trance2.fst",
+                "sections": ["buildup", "drop", "break"],
+                "role": "motif_topline_arp",
+                "cutoff_base": arch_def.get("arp_cutoff_base", 154),
+            },
+        }
+    }
+
+
+def _deterministic_batch_rhythm_arp(
+    index: int,
+    seed: int,
+    archetype_id: str,
+) -> dict[str, Any]:
+    """Batch 4 (local): decide kick, fill style, arp chord sway, section density, and FX policy."""
+    arch_def = ARRANGEMENT_ARCHETYPES.get(archetype_id, ARRANGEMENT_ARCHETYPES[BLUEPRINT_PROTOTYPE_ARCHETYPE])
+    rhythm_modes = ["offbeat_open_ride", "classic_16th_drive", "sparse_anthem_groove"]
+    mb_patterns = ["rolling_16th", "offbeat_gallop", "syncopated_16th"]
+    fill_styles = ["snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"]
+    return {
         "rhythm": {
             "mode": rhythm_modes[(seed + index) % len(rhythm_modes)],
             "kick_vel": 127,
@@ -598,26 +775,346 @@ def generate_deterministic_blueprint(
             "mid_bass_vel": 98 + (seed % 11),
             "sub_bass_vel": 114,
             "hat_density": 0.85,
+            "fill_style": fill_styles[(seed + index) % len(fill_styles)],
+            "arp_chord_sway": True,
+            "arp_section_density": {"break": 0.5, "buildup": 0.75, "drop": 1.0},
         },
-        "lead_roles": {
-            "main_lead": {"preset": "Sytrus_Lead_FatSaw.fst", "sections": ["drop"], "role": "motif_handoff_lead"},
-            "sub_lead": {"preset": "Sytrus_Lead_Solist.fst", "sections": ["drop"], "role": "call_response_counter"},
-            "lead_accent": {"preset": "Sytrus_Lead_Hypersaw.fst", "sections": ["drop2"], "role": "peak_octave_accent"},
-            "piano": {"preset": "Sytrus_Piano_Grand.fst", "sections": ["break", "buildup"], "role": "motif_presentation"},
-            "arp": {"preset": "Sytrus_Pluck_Trance2.fst", "sections": ["buildup", "drop", "break"], "role": "motif_topline_arp", "cutoff_base": 150 + (seed % 15)},
-        },
+        "arp_cutoff_base": 150 + (seed % 15),
         "fx_policy": {
-            "cutoff_curve": "smooth_build_rise",
-            "reverb_base": 0.48,
-            "reverb_break": 0.70,
-            "reverb_drop": 0.44,
+            "cutoff_curve": arch_def["fx_profile"]["cutoff_curve"],
+            "reverb_base": arch_def["fx_profile"]["reverb_base"],
+            "reverb_break": arch_def["fx_profile"]["reverb_break"],
+            "reverb_drop": arch_def["fx_profile"]["reverb_drop"],
             "reverse_bars_before_drop": 2,
             "drop_impact": True,
         },
     }
-    bp, err = parse_and_validate_blueprint(raw_bp, manifest_data=manifest_data, fallback_keys=used_keys)
+
+
+def _build_role_batch_prompt(
+    role_name: str,
+    index: int,
+    seed: int,
+    locked_bp: dict[str, Any],
+    archetype_id: str,
+    manifest_data: dict[str, Any] | None,
+    recent_motifs: list[dict[str, Any]] | None = None,
+) -> tuple[str, list[str]]:
+    """Build a focused Gemini prompt for a single role batch with role-filtered Manifest rules."""
+    role_keys, role_summary = extract_role_manifest_rules(role_name, manifest_data, archetype_id)
+    api_seed = (seed & 0x7FFFFFFF) or 1
+
+    if role_name == "pad_progression":
+        prompt = (
+            f"[Batch 1/4: pad_progression] Track #{index}, seed={api_seed}, archetype={archetype_id}.\n"
+            f"Target BPM={locked_bp['bpm']}, Key={locked_bp['key']}.\n"
+            "Decide ONLY arrangement sections and chord_progression + pad voicing.\n"
+            "Rules: Avoid making ALL chords 7th; use 7th only at 1-2 key positions (seventh_chord_positions). "
+            "Include progression aggression ('conservative'|'balanced'|'adventurous') and aggression_score (0..1).\n"
+            f"Role Manifest Rules:\n{role_summary}\n"
+            "Return ONLY JSON: {\"sections\":[...],\"chord_progression\":{\"id\":\"...\",\"label\":\"...\",\"degrees\":[5,3,0,4],\"aggression\":\"balanced\",\"aggression_score\":0.55,\"seventh_chord_positions\":[2],\"voicing_style\":\"open_triad_with_key_7ths\"}}"
+        )
+    elif role_name == "melody":
+        avoid_str = ""
+        if recent_motifs:
+            recent_p = [",".join(str(p) for p in m.get("pitches", [])[:8]) for m in recent_motifs[-3:] if isinstance(m, dict)]
+            if recent_p:
+                avoid_str = "Avoid repeating recent motifs: " + " | ".join(recent_p) + "\n"
+        prompt = (
+            f"[Batch 2/4: melody] Track #{index}, Key={locked_bp['key']}, Progression={locked_bp['chord_progression']['label']}.\n"
+            "Decide ONLY the 4-bar melodic motif for piano/lead.\n"
+            "Rules: Do NOT repeat a single pitch tracing chords; use pitch movement, rest_windows ([10.0,16.0]), and varied rhythm. "
+            "Include max_consecutive_same_pitch (<=2).\n"
+            f"{avoid_str}"
+            f"Role Manifest Rules:\n{role_summary}\n"
+            "Return ONLY JSON: {\"motif\":{\"pitches\":[...],\"start_beats\":[...],\"durations\":[...],\"rest_windows\":[[10.0,16.0]],\"contour\":\"arch\",\"max_consecutive_same_pitch\":1}}"
+        )
+    elif role_name == "lead":
+        prompt = (
+            f"[Batch 3/4: lead] Track #{index}, Key={locked_bp['key']}, Motif={locked_bp['motif']['pitches']}.\n"
+            "Decide ONLY lead_roles (main_lead, sub_lead, lead_accent).\n"
+            "Rules: Main lead plays full phrase on 1 channel (register_split=false, sustain synth default like Sytrus_Lead_FatSaw.fst, NEVER Classic Pluck). "
+            "Sub lead is an independent counter/response in rest_windows. Single-hit accents are prohibited (lead_accent.enabled=false).\n"
+            f"Role Manifest Rules:\n{role_summary}\n"
+            "Return ONLY JSON: {\"lead_roles\":{\"main_lead\":{\"preset\":\"Sytrus_Lead_FatSaw.fst\",\"sections\":[\"drop\"],\"role\":\"motif_handoff_lead\",\"register_split\":false,\"sustain_synth\":true},\"sub_lead\":{\"preset\":\"Sytrus_Lead_Solist.fst\",\"sections\":[\"drop\"],\"role\":\"call_response_counter\",\"independent_counter\":true},\"lead_accent\":{\"preset\":\"Sytrus_Lead_Hypersaw.fst\",\"sections\":[],\"role\":\"disabled_no_single_accent\",\"enabled\":false,\"single_hit_prohibited\":true}}}"
+        )
+    else:  # rhythm_arp
+        prompt = (
+            f"[Batch 4/4: rhythm_arp] Track #{index}, Sections={len(locked_bp['sections'])}, Motif={locked_bp['motif']['contour']}.\n"
+            "Decide ONLY rhythm, fill_style, arp chord sway/section density, and fx_policy.\n"
+            "Rules: kick_vel=127, mid_bass_vel in 94..112, sub_bass_vel in 112..118. "
+            "Select fill_style from ['snare_roll_build','tom_cascade','clap_stutter','halfbar_snare_drop']. "
+            "Enable arp_chord_sway=true on milestone beats and vary arp_section_density across break/buildup/drop.\n"
+            f"Role Manifest Rules:\n{role_summary}\n"
+            "Return ONLY JSON: {\"rhythm\":{\"mode\":\"offbeat_open_ride\",\"kick_vel\":127,\"mid_bass_pattern\":\"rolling_16th\",\"mid_bass_vel\":102,\"sub_bass_vel\":114,\"hat_density\":0.85,\"fill_style\":\"tom_cascade\",\"arp_chord_sway\":true,\"arp_section_density\":{\"break\":0.5,\"buildup\":0.75,\"drop\":1.0}},\"arp_cutoff_base\":154,\"fx_policy\":{\"cutoff_curve\":\"smooth_build_rise\",\"reverb_base\":0.48,\"reverb_break\":0.70,\"reverb_drop\":0.44,\"reverse_bars_before_drop\":2,\"drop_impact\":true}}"
+        )
+    return prompt, role_keys
+
+
+def _call_gemini_json(
+    model_name: str,
+    api_key: str,
+    prompt: str,
+    api_seed: int,
+) -> str:
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=api_key)
+    resp = client.models.generate_content(
+        model=model_name,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.85,
+            seed=api_seed,
+            max_output_tokens=1536,
+        ),
+    )
+    return resp.text
+
+
+def generate_blueprint_role_batches(
+    index: int,
+    seed: int,
+    manifest_data: dict[str, Any] | None = None,
+    archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
+    recent_motifs: list[dict[str, Any]] | None = None,
+    validate_model_fn: Any = None,
+    allow_gemini: bool = True,
+    gemini_call_fn: Any = None,
+    max_retries_per_batch: int = 1,
+) -> tuple[dict[str, Any], str, dict[str, Any]]:
+    """Execute the 4-stage role-based batch pipeline with isolated per-batch fallback.
+
+    Returns (blueprint, model_name, batch_meta).
+    """
+    import os
+
+    rng = random.Random(seed ^ 0xA51F3E7B)
+    target_key = rng.choice(["Am", "Fm", "Dm", "Gm"])
+    target_bpm = rng.choice([138, 138, 140])
+
+    api_key = ""
+    model_name = "local_role_batch"
+    if allow_gemini:
+        api_key = (os.environ.get("GEMINI_API_KEY_DSP") or os.environ.get("GEMINI_API_KEY", "")).strip()
+        if api_key or gemini_call_fn is not None:
+            raw_model = os.environ.get("GEMINI_MODEL")
+            if validate_model_fn is not None:
+                m_name, m_err = validate_model_fn(raw_model)
+                model_name = "" if m_err else m_name
+            else:
+                model_name = (raw_model or "gemini-3.5-flash-lite").strip()
+
+    call_fn = gemini_call_fn or _call_gemini_json
+    can_call_gemini = allow_gemini and bool(model_name) and (bool(api_key) or gemini_call_fn is not None)
+
+    accumulated: dict[str, Any] = {
+        "schema_version": "1.0",
+        "generation_mode": "blueprint_v1",
+        "title": f"Aurora Ascent BP-{index:02d}",
+        "bpm": target_bpm,
+        "key": target_key,
+        "arrangement_archetype_id": archetype_id,
+    }
+    locked_snapshot: dict[str, Any] = {}
+    batch_records: dict[str, Any] = {}
+    all_used_keys: list[str] = []
+    batch_fallbacks: list[dict[str, str]] = []
+
+    for batch_idx, role_name in enumerate(BATCH_DEPENDENCY_ORDER):
+        prompt, role_keys = _build_role_batch_prompt(
+            role_name=role_name,
+            index=index,
+            seed=seed + batch_idx * 17,
+            locked_bp=accumulated,
+            archetype_id=archetype_id,
+            manifest_data=manifest_data,
+            recent_motifs=recent_motifs,
+        )
+        for rk in role_keys:
+            if rk not in all_used_keys:
+                all_used_keys.append(rk)
+
+        batch_data: dict[str, Any] | None = None
+        fallback_used = False
+        fallback_reason = ""
+        retries_used = 0
+
+        if can_call_gemini:
+            for attempt in range(max_retries_per_batch + 1):
+                try:
+                    raw_txt = call_fn(model_name, api_key, prompt, ((seed + batch_idx) & 0x7FFFFFFF) or 1)
+                    parsed = json.loads(_strip_json_fences(raw_txt))
+                    if not isinstance(parsed, dict):
+                        raise ValueError(f"{role_name}_not_dict")
+                    # Validate required batch keys
+                    if role_name == "pad_progression" and ("sections" not in parsed or "chord_progression" not in parsed):
+                        raise ValueError("pad_progression_missing_keys")
+                    if role_name == "melody" and "motif" not in parsed:
+                        raise ValueError("melody_missing_motif")
+                    if role_name == "lead" and "lead_roles" not in parsed:
+                        raise ValueError("lead_missing_lead_roles")
+                    if role_name == "rhythm_arp" and "rhythm" not in parsed:
+                        raise ValueError("rhythm_arp_missing_rhythm")
+                    batch_data = parsed
+                    break
+                except Exception as exc:
+                    fallback_reason = f"{role_name}_gemini_error: {exc}"
+                    if attempt < max_retries_per_batch:
+                        retries_used += 1
+                    else:
+                        fallback_used = True
+        else:
+            fallback_used = allow_gemini
+            fallback_reason = "gemini_unavailable_for_batch" if allow_gemini else ""
+
+        if batch_data is None:
+            if role_name == "pad_progression":
+                batch_data = _deterministic_batch_pad_progression(index, seed, target_key, target_bpm, archetype_id)
+            elif role_name == "melody":
+                batch_data = _deterministic_batch_melody(index, seed, accumulated)
+            elif role_name == "lead":
+                batch_data = _deterministic_batch_lead(archetype_id)
+            else:
+                batch_data = _deterministic_batch_rhythm_arp(index, seed, archetype_id)
+            if fallback_used and fallback_reason:
+                batch_fallbacks.append({"batch": role_name, "reason": fallback_reason})
+
+        # Merge ONLY this batch's owned keys; never overwrite prior locked batches
+        _assert_prior_keys_unchanged(locked_snapshot, accumulated)
+        if role_name == "pad_progression":
+            accumulated["sections"] = copy.deepcopy(batch_data["sections"])
+            accumulated["chord_progression"] = copy.deepcopy(batch_data["chord_progression"])
+            for k in ("title", "bpm", "key", "arrangement_archetype_id"):
+                if k in batch_data and k not in locked_snapshot:
+                    accumulated[k] = batch_data[k]
+            locked_snapshot["sections"] = copy.deepcopy(accumulated["sections"])
+            locked_snapshot["chord_progression"] = copy.deepcopy(accumulated["chord_progression"])
+            locked_snapshot["key"] = accumulated["key"]
+            locked_snapshot["bpm"] = accumulated["bpm"]
+        elif role_name == "melody":
+            accumulated["motif"] = copy.deepcopy(batch_data["motif"])
+            locked_snapshot["motif"] = copy.deepcopy(accumulated["motif"])
+        elif role_name == "lead":
+            lr_in = copy.deepcopy(batch_data["lead_roles"])
+            det_lr = _deterministic_batch_lead(archetype_id)["lead_roles"]
+            for lr_k in ("main_lead", "sub_lead", "lead_accent", "piano", "arp"):
+                if lr_k not in lr_in:
+                    lr_in[lr_k] = det_lr[lr_k]
+            accumulated["lead_roles"] = lr_in
+            locked_snapshot["lead_roles"] = copy.deepcopy(accumulated["lead_roles"])
+        else:  # rhythm_arp
+            accumulated["rhythm"] = copy.deepcopy(batch_data["rhythm"])
+            if "arp_cutoff_base" in batch_data:
+                accumulated["lead_roles"]["arp"]["cutoff_base"] = batch_data["arp_cutoff_base"]
+            accumulated["fx_policy"] = copy.deepcopy(
+                batch_data.get("fx_policy") or _deterministic_batch_rhythm_arp(index, seed, archetype_id)["fx_policy"]
+            )
+
+        batch_records[role_name] = {
+            "order": batch_idx + 1,
+            "depends_on": list(BATCH_DEPENDENCY_ORDER[:batch_idx]),
+            "manifest_rules_used": role_keys,
+            "fallback_used": fallback_used,
+            "fallback_reason": fallback_reason or "none",
+            "retries": retries_used,
+            "owned_keys": list(BATCH_OWNED_KEYS[role_name]),
+        }
+
+    accumulated["manifest_rules_used"] = all_used_keys
+    bp, err = parse_and_validate_blueprint(accumulated, manifest_data=manifest_data, fallback_keys=all_used_keys)
     if bp is None:
-        raise RuntimeError(f"Unexpected invalid deterministic blueprint: {err}")
+        raise RuntimeError(f"Role-batch blueprint assembly invalid: {err}")
+
+    # Attach concise summaries for each batch after normalization
+    cp = bp["chord_progression"]
+    mt = bp["motif"]
+    lr = bp["lead_roles"]
+    rh = bp["rhythm"]
+    batch_records["pad_progression"]["summary"] = (
+        f"prog={cp['label']} (aggression={cp['aggression']}/{cp['aggression_score']}, 7th_pos={cp['seventh_chord_positions']})"
+    )
+    batch_records["melody"]["summary"] = (
+        f"contour={mt['contour']}, notes={len(mt['pitches'])}, max_consec_pitch={mt['max_consecutive_same_pitch']}"
+    )
+    batch_records["lead"]["summary"] = (
+        f"main={lr['main_lead']['preset']}(split={lr['main_lead']['register_split']}), "
+        f"sub={lr['sub_lead']['preset']}(counter={lr['sub_lead']['independent_counter']}), "
+        f"accent_enabled={lr['lead_accent']['enabled']}"
+    )
+    batch_records["rhythm_arp"]["summary"] = (
+        f"mode={rh['mode']}, mb={rh['mid_bass_pattern']}, fill={rh['fill_style']}, "
+        f"arp_sway={rh['arp_chord_sway']}, arp_density={rh['arp_section_density']}"
+    )
+
+    bp["role_batches"] = {
+        "dependency_order": list(BATCH_DEPENDENCY_ORDER),
+        "batches": batch_records,
+        "batch_fallbacks": batch_fallbacks,
+    }
+    return bp, model_name, {
+        "batch_fallbacks": batch_fallbacks,
+        "role_batches": bp["role_batches"],
+    }
+
+
+def generate_blueprint_with_gemini(
+    index: int,
+    seed: int,
+    manifest_data: dict[str, Any] | None = None,
+    archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
+    recent_motifs: list[dict[str, Any]] | None = None,
+    validate_model_fn: Any = None,
+) -> tuple[dict[str, Any] | None, str, str]:
+    """Call Gemini via 4-stage role-based batches. Returns (blueprint, model_name, fallback_reason)."""
+    import os
+
+    api_key = (os.environ.get("GEMINI_API_KEY_DSP") or os.environ.get("GEMINI_API_KEY", "")).strip()
+    if not api_key:
+        return None, "", "GEMINI_API_KEY is not set"
+
+    raw_model = os.environ.get("GEMINI_MODEL")
+    if validate_model_fn is not None:
+        model_name, model_err = validate_model_fn(raw_model)
+        if model_err:
+            print(f"[WARN] Invalid GEMINI_MODEL for track {index}: actual={raw_model!r} reason={model_err}")
+            return None, "", f"invalid_gemini_model: {model_err} (actual={raw_model!r})"
+    else:
+        model_name = (raw_model or "gemini-3.5-flash-lite").strip()
+
+    bp, used_model, batch_meta = generate_blueprint_role_batches(
+        index=index,
+        seed=seed,
+        manifest_data=manifest_data,
+        archetype_id=archetype_id,
+        recent_motifs=recent_motifs,
+        validate_model_fn=validate_model_fn,
+        allow_gemini=True,
+    )
+    fbs = batch_meta.get("batch_fallbacks", [])
+    if len(fbs) == len(BATCH_DEPENDENCY_ORDER):
+        # All 4 batches failed Gemini -> treat as Gemini unavailable so caller can handle non-blueprint fallback
+        return None, used_model, "; ".join(f"{f['batch']}:{f['reason']}" for f in fbs)
+    fb_summary = "; ".join(f"{f['batch']}:{f['reason']}" for f in fbs) if fbs else ""
+    return bp, used_model, fb_summary
+
+
+def generate_deterministic_blueprint(
+    index: int,
+    seed: int,
+    manifest_data: dict[str, Any] | None = None,
+    archetype_id: str = BLUEPRINT_PROTOTYPE_ARCHETYPE,
+) -> dict[str, Any]:
+    """Synthesize a valid, seed-distinct Blueprint JSON locally via the 4-stage role-batch pipeline."""
+    bp, _, _ = generate_blueprint_role_batches(
+        index=index,
+        seed=seed,
+        manifest_data=manifest_data,
+        archetype_id=archetype_id,
+        allow_gemini=False,
+    )
     return bp
 
 
@@ -763,31 +1260,49 @@ def _build_arp_from_motif(
     degrees: list[int],
     prog_degrees: list[int],
     cutoff_base: int,
+    section_kind: str = "drop",
+    chord_sway: bool = True,
+    section_density: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build 16th rolling arp whose topline tracks the motif's pitch contour."""
+    """Build rolling arp with section-based density, milestone-beat chord sway, and varied note durations."""
     notes: list[dict[str, Any]] = []
     motif_midis = [pitch_to_midi(p) for p in motif["pitches"]]
+    dens_map = section_density or {"break": 0.5, "buildup": 0.75, "drop": 1.0}
+    target_density = float(dens_map.get(section_kind, 1.0))
+
     for bar_idx in range(bars):
         deg_idx = prog_degrees[(bar_idx // 2) % len(prog_degrees)]
         root_pc = degrees[deg_idx % len(degrees)]
         third_pc = degrees[(deg_idx + 2) % len(degrees)]
         fifth_pc = degrees[(deg_idx + 4) % len(degrees)]
+        seventh_pc = degrees[(deg_idx + 6) % len(degrees)]
         base_chord = [
             _clamp_register(12 * 5 + root_pc, 60, 74, scale_pcs),
             _clamp_register(12 * 5 + third_pc, 64, 78, scale_pcs),
             _clamp_register(12 * 5 + fifth_pc, 67, 81, scale_pcs),
         ]
+        sway_tone = _clamp_register(12 * 5 + seventh_pc, 67, 84, scale_pcs)
         topline_midi = _clamp_register(motif_midis[bar_idx % len(motif_midis)], 67, 84, scale_pcs)
         arp_seq = [base_chord[0], base_chord[1], base_chord[2], topline_midi]
+        is_milestone_bar = (bar_idx % 2 == 1)
         bar_off = bar_idx * 4.0
         for step in range(16):
+            # Section-based density gating
+            if target_density <= 0.55 and (step % 2 == 1):
+                continue
+            if target_density <= 0.8 and (step % 4 == 3):
+                continue
             sb = bar_off + step * 0.25
             midi_val = arp_seq[step % 4]
+            # Sway chord on milestone beats (final beat of even-numbered phrase bars)
+            if chord_sway and is_milestone_bar and step >= 12:
+                midi_val = sway_tone if (step % 2 == 0) else _clamp_register(topline_midi + 2, 67, 84, scale_pcs)
+            dur = 0.35 if (target_density <= 0.55) else (0.30 if (step % 4 == 0) else (0.18 if step % 2 == 1 else 0.24))
             cutoff_val = max(140, min(175, cutoff_base + ((step % 4) * 4) - 4))
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
                 "start_beat": round(sb, 3),
-                "duration_beat": 0.22,
+                "duration_beat": dur,
                 "velocity": 96 if step % 4 == 0 else 86,
                 "cutoff": cutoff_val,
             })
@@ -799,10 +1314,16 @@ def _build_pad_notes(
     scale_pcs: set[int],
     degrees: list[int],
     prog_degrees: list[int],
+    seventh_positions: list[int] | None = None,
 ) -> list[dict[str, Any]]:
+    """Build open-voiced pad chords; add 7th ONLY at key positions (never all chords 7th)."""
     notes: list[dict[str, Any]] = []
+    sev_set = set(seventh_positions if seventh_positions is not None else [2])
+    if len(sev_set) >= len(prog_degrees):
+        sev_set = {2}
     for bar_idx in range(0, bars, 2):
-        deg_idx = prog_degrees[(bar_idx // 2) % len(prog_degrees)]
+        chord_slot = (bar_idx // 2) % len(prog_degrees)
+        deg_idx = prog_degrees[chord_slot]
         c_root = 12 * 5 + degrees[deg_idx % len(degrees)]
         c_third = 12 * 5 + degrees[(deg_idx + 2) % len(degrees)]
         if c_third <= c_root:
@@ -810,12 +1331,15 @@ def _build_pad_notes(
         c_fifth = 12 * 5 + degrees[(deg_idx + 4) % len(degrees)]
         if c_fifth <= c_third:
             c_fifth += 12
-        c_sev = 12 * 5 + degrees[(deg_idx + 6) % len(degrees)]
-        if c_sev <= c_fifth:
-            c_sev += 12
+        chord_tones = [c_root, c_third, c_fifth]
+        if chord_slot in sev_set:
+            c_sev = 12 * 5 + degrees[(deg_idx + 6) % len(degrees)]
+            if c_sev <= c_fifth:
+                c_sev += 12
+            chord_tones.append(c_sev)
         sb = bar_idx * 4.0
         dur = min(8.0, (bars - bar_idx) * 4.0) - 0.1
-        for k, m_raw in enumerate((c_root, c_third, c_fifth, c_sev)):
+        for k, m_raw in enumerate(chord_tones):
             midi_val = _clamp_register(m_raw, 55, 84, scale_pcs)
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
@@ -921,16 +1445,32 @@ def _build_drum_notes(
             for beat in range(4):
                 drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 84})
         elif kind == "buildup":
-            # Snare roll in buildup (never in break, and leave final 2 beats silent for drop breath)
+            fill_style = str(rhythm.get("fill_style", "snare_roll_build"))
+            # Buildup fill pattern selected from multiple fill styles (leave final 2 beats silent for drop breath)
             if bar_idx < bars - 1:
                 step = 0.5 if bar_idx >= bars // 2 else 1.0
                 t = 0.0
                 while t < 4.0:
-                    drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.2, "velocity": 85 + min(30, bar_idx * 2)})
+                    pitch_hit = "D2"
+                    if fill_style == "tom_cascade" and bar_idx >= bars - 3:
+                        pitch_hit = "A2" if int(t * 2) % 2 == 0 else "D2"
+                    elif fill_style == "clap_stutter" and bar_idx >= bars - 2:
+                        pitch_hit = "D#2" if int(t * 2) % 2 == 1 else "D2"
+                    drum_notes.append({"pitch": pitch_hit, "start_beat": bar_off + t, "duration_beat": 0.2, "velocity": 85 + min(30, bar_idx * 2)})
                     t += step
             else:
-                for t in (0.0, 0.5, 1.0, 1.5):
-                    drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.2, "velocity": 110})
+                if fill_style == "tom_cascade":
+                    for t, p_hit in ((0.0, "C3"), (0.5, "A2"), (1.0, "F2"), (1.5, "D2")):
+                        drum_notes.append({"pitch": p_hit, "start_beat": bar_off + t, "duration_beat": 0.25, "velocity": 108})
+                elif fill_style == "clap_stutter":
+                    for t in (0.0, 0.25, 0.5, 1.0, 1.25, 1.5):
+                        drum_notes.append({"pitch": "D#2", "start_beat": bar_off + t, "duration_beat": 0.18, "velocity": 106})
+                elif fill_style == "halfbar_snare_drop":
+                    for t in (0.0, 0.5, 1.0, 1.25, 1.5, 1.75):
+                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.18, "velocity": 112})
+                else:
+                    for t in (0.0, 0.5, 1.0, 1.5):
+                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.2, "velocity": 110})
 
     return kick_notes, drum_notes
 
@@ -1003,7 +1543,13 @@ def build_project_from_blueprint(
             tracks.append({"channel_id": "ch_sub_bass", "notes": sub_n})
 
         if kind in ("break", "drop", "buildup"):
-            pad_n = _build_pad_notes(bars, scale_pcs, degrees, prog_degrees)
+            pad_n = _build_pad_notes(
+                bars,
+                scale_pcs,
+                degrees,
+                prog_degrees,
+                seventh_positions=prog.get("seventh_chord_positions"),
+            )
             tracks.append({"channel_id": "ch_pad", "notes": pad_n})
 
         if kind in ("break", "buildup"):
@@ -1011,7 +1557,17 @@ def build_project_from_blueprint(
             tracks.append({"channel_id": "ch_piano", "notes": piano_n})
 
         if kind in ("buildup", "drop", "break"):
-            arp_n = _build_arp_from_motif(motif, bars, scale_pcs, degrees, prog_degrees, cutoff_base)
+            arp_n = _build_arp_from_motif(
+                motif,
+                bars,
+                scale_pcs,
+                degrees,
+                prog_degrees,
+                cutoff_base,
+                section_kind=kind,
+                chord_sway=bool(rhythm.get("arp_chord_sway", True)),
+                section_density=rhythm.get("arp_section_density"),
+            )
             tracks.append({"channel_id": "ch_arp", "notes": arp_n})
 
         if kind == "drop":
@@ -1020,8 +1576,8 @@ def build_project_from_blueprint(
             sub_n = _build_sub_lead_response_notes(motif, bars, scale_pcs)
             tracks.append({"channel_id": "ch_lead1", "notes": main_n})
             tracks.append({"channel_id": "ch_lead2", "notes": sub_n})
-            if drop_seen >= 2:
-                # Accent peak phrase notes on Drop 2 (2-note accent pairs to avoid isolated single-hit accents)
+            # Single-hit accents are prohibited; only emit ch_lead3 if explicitly enabled with >= 4 non-isolated notes
+            if drop_seen >= 2 and bool((lead_roles.get("lead_accent") or {}).get("enabled", False)):
                 acc_n = [
                     {
                         "pitch": _midi_to_pitch(_clamp_register(pitch_to_midi(n["pitch"]) + 12, 72, 91, scale_pcs)),
@@ -1031,7 +1587,7 @@ def build_project_from_blueprint(
                     }
                     for i, n in enumerate(main_n) if (i % 4) in (0, 1)
                 ]
-                if acc_n:
+                if len(acc_n) >= 4:
                     tracks.append({"channel_id": "ch_lead3", "notes": acc_n})
 
         patterns.append({

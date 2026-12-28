@@ -11,12 +11,13 @@ ROOT = CLOUDRUN_DIR.parents[1]
 sys.path.insert(0, str(CLOUDRUN_DIR))
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
-from build_midi import parse_midi_bytes, project_to_midi_bytes  # noqa: E402
+from build_midi import parse_midi_bytes, pitch_to_midi, project_to_midi_bytes  # noqa: E402
 from main import (  # noqa: E402
     MANIFEST_PATH,
     PRESETS_DIR,
     TEMPLATE_FLP,
     load_manifest_with_trace,
+    midi_to_pitch,
     run_generator,
 )
 from midi_to_flp import convert_midi_to_flp  # noqa: E402
@@ -78,24 +79,35 @@ def test_midi_validation_gates_flp_on_non_7th_and_piano_repeat(tmp_path: pathlib
     )
     proj = json.loads(json_path.read_text(encoding="utf-8"))
 
-    # Case 1: Pad has triad only (non-7th) -> must FAIL MIDI validation
+    # Case 1: Pad has ALL chords as 7th chords (4 notes each) -> must FAIL MIDI validation
     bad_pad_proj = copy.deepcopy(proj)
     for pat in bad_pad_proj["patterns"]:
         for tr in pat["tracks"]:
             if tr["channel_id"] == "ch_pad":
-                # Keep only 3 notes per chord
                 by_start: dict[float, list[dict]] = {}
                 for n in tr["notes"]:
                     by_start.setdefault(float(n["start_beat"]), []).append(n)
-                trimmed: list[dict] = []
-                for _, grp in sorted(by_start.items()):
-                    trimmed.extend(grp[:3])
-                tr["notes"] = trimmed
+                all_7th: list[dict] = []
+                for sb, grp in sorted(by_start.items()):
+                    grp_copy = list(grp)
+                    if len(grp_copy) == 3:
+                        # Force a 7th note (+10 semitones above lowest note)
+                        lowest_m = min(pitch_to_midi(n["pitch"]) for n in grp_copy)
+                        base_n = grp_copy[0]
+                        grp_copy.append({
+                            "pitch": midi_to_pitch(lowest_m + 10),
+                            "start_beat": sb,
+                            "duration_beat": base_n["duration_beat"],
+                            "velocity": base_n["velocity"],
+                        })
+                    all_7th.extend(grp_copy)
+                tr["notes"] = all_7th
     bad_pad_mid = tmp_path / "bad_pad.mid"
     bad_pad_mid.write_bytes(project_to_midi_bytes(bad_pad_proj))
     res_pad = validate_midi(bad_pad_mid)
     assert not res_pad["valid"]
     assert not res_pad["chords_7th"]["pass"]
+    assert res_pad["chords_7th"]["all_chords_7th_detected"]
 
     # Case 2: Piano repeats exact same single pitch > 6 times -> must FAIL MIDI validation
     bad_piano_proj = copy.deepcopy(proj)

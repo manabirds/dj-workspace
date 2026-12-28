@@ -680,7 +680,7 @@ def _build_pad_patterns(
     """Build diatonic Warm Pad patterns (16-bar main + 8-bar turnaround) aligned to prog_degrees."""
     deg = _scale_degrees(scale_pcs, root_pc)
 
-    def _chord_notes(d_idx: int, start_beat: float, vel: int) -> list[dict[str, Any]]:
+    def _chord_notes(d_idx: int, start_beat: float, vel: int, slot_idx: int = 0) -> list[dict[str, Any]]:
         c_root = _pc_to_midi(deg[d_idx], 4)
         c_third = _pc_to_midi(deg[(d_idx + 2) % 7], 4)
         if c_third < c_root:
@@ -691,15 +691,14 @@ def _build_pad_patterns(
         c_sev = _pc_to_midi(deg[(d_idx + 6) % 7], 4)
         if c_sev < c_fifth:
             c_sev += 12
+        use_7th = (slot_idx % 4 == 2)
         if sustain_8beat:
-            # 4-note 7th chord sustain
-            voices = (c_root, c_third, c_fifth, c_sev)
+            voices = (c_root, c_third, c_fifth, c_sev) if use_7th else (c_root, c_third, c_fifth)
         elif rootless:
-            # Trial candidate: rootless inversion (3rd/5th/7th/9th) leaving low root to bass
             c_ninth = _pc_to_midi(deg[(d_idx + 1) % 7], 5)
-            voices = (c_third, c_fifth, c_sev, c_ninth)
+            voices = (c_third, c_fifth, c_sev, c_ninth) if use_7th else (c_third, c_fifth, c_root + 12)
         else:
-            voices = (c_root, c_third, c_fifth, c_sev)
+            voices = (c_root, c_third, c_fifth, c_sev) if use_7th else (c_root, c_third, c_fifth)
         return [
             {"pitch": midi_to_pitch(m), "start_beat": round(start_beat, 3), "duration_beat": 7.8, "velocity": vel}
             for m in voices
@@ -707,11 +706,11 @@ def _build_pad_patterns(
 
     pad_main_notes: list[dict[str, Any]] = []
     for slot_idx, d_idx in enumerate(prog_degrees[:8]):
-        pad_main_notes.extend(_chord_notes(d_idx, slot_idx * 8.0, 54))
+        pad_main_notes.extend(_chord_notes(d_idx, slot_idx * 8.0, 54, slot_idx=slot_idx))
 
     pad_turn_notes: list[dict[str, Any]] = []
     for slot_idx, d_idx in enumerate(prog_degrees[4:8]):
-        pad_turn_notes.extend(_chord_notes(d_idx, slot_idx * 8.0, 60))
+        pad_turn_notes.extend(_chord_notes(d_idx, slot_idx * 8.0, 60, slot_idx=slot_idx + 4))
 
     return (
         {

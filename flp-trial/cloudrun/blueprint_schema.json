@@ -54,7 +54,14 @@
           "minItems": 4,
           "maxItems": 4,
           "items": { "type": "integer", "minimum": 0, "maximum": 6 }
-        }
+        },
+        "aggression": { "type": "string", "enum": ["conservative", "balanced", "adventurous"] },
+        "aggression_score": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "seventh_chord_positions": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 3 }
+        },
+        "voicing_style": { "type": "string" }
       }
     },
     "motif": {
@@ -93,7 +100,8 @@
             "items": { "type": "number", "minimum": 0, "maximum": 16.0 }
           }
         },
-        "contour": { "type": "string" }
+        "contour": { "type": "string" },
+        "max_consecutive_same_pitch": { "type": "integer", "minimum": 1, "maximum": 4 }
       }
     },
     "rhythm": {
@@ -108,7 +116,20 @@
         },
         "mid_bass_vel": { "type": "integer", "minimum": 94, "maximum": 112 },
         "sub_bass_vel": { "type": "integer", "minimum": 112, "maximum": 118 },
-        "hat_density": { "type": "number", "minimum": 0.4, "maximum": 1.0 }
+        "hat_density": { "type": "number", "minimum": 0.4, "maximum": 1.0 },
+        "fill_style": {
+          "type": "string",
+          "enum": ["snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"]
+        },
+        "arp_chord_sway": { "type": "boolean" },
+        "arp_section_density": {
+          "type": "object",
+          "properties": {
+            "break": { "type": "number", "minimum": 0.25, "maximum": 1.0 },
+            "buildup": { "type": "number", "minimum": 0.5, "maximum": 1.0 },
+            "drop": { "type": "number", "minimum": 0.75, "maximum": 1.0 }
+          }
+        }
       }
     },
     "lead_roles": {
@@ -132,6 +153,16 @@
         "reverb_drop": { "type": "number" },
         "reverse_bars_before_drop": { "type": "integer", "minimum": 1, "maximum": 4 },
         "drop_impact": { "type": "boolean" }
+      }
+    },
+    "role_batches": {
+      "type": "object",
+      "properties": {
+        "dependency_order": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "batches": { "type": "object" }
       }
     }
   }
