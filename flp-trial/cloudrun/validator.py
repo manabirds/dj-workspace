@@ -574,7 +574,7 @@ def validate_midi(
             if not has_prev and not has_next:
                 isolated_accent_count += 1
     isolated_accent_fail = bool(
-        accent_notes and (len(accent_notes) <= 2 or isolated_accent_count > len(accent_notes) * 0.5)
+        accent_notes and (len(accent_notes) < 16 or isolated_accent_count > len(accent_notes) * 0.5)
     )
     single_accent_ok = break_single_snare_count == 0 and not isolated_accent_fail
     if not single_accent_ok:
@@ -582,6 +582,23 @@ def validate_midi(
             f"Single accent failed: break_single_snare={break_single_snare_count}, "
             f"isolated_lead_accent={isolated_accent_count}/{len(accent_notes)}"
         )
+
+    # 3b. Lead register consistency (prohibit splitting Main Lead motif by register into Sub Lead / Lead Accent)
+    sub_lead_st = role_stats.get("sub_lead", {})
+    lead_reg_issues: list[str] = []
+    if lead_st.get("note_count", 0) == 0:
+        lead_reg_issues.append("main_lead has 0 notes")
+    elif sub_lead_st.get("note_count", 0) > 0:
+        if sub_lead_st["midi_max"] < lead_st["midi_min"]:
+            lead_reg_issues.append(
+                f"sub_lead ({sub_lead_st['midi_min']}-{sub_lead_st['midi_max']}) is strictly below "
+                f"main_lead ({lead_st['midi_min']}-{lead_st['midi_max']})"
+            )
+    if 0 < len(accent_notes) < 16:
+        lead_reg_issues.append(f"sparse lead_accent ({len(accent_notes)} notes < 16)")
+    lead_reg_ok = len(lead_reg_issues) == 0
+    if not lead_reg_ok:
+        fail_reasons.append("Lead register consistency failed: " + "; ".join(lead_reg_issues))
 
     # 4. Piano max consecutive same pitch
     piano_notes = role_tracks.get("piano", [])
@@ -696,6 +713,7 @@ def validate_midi(
         "total_bars": total_bars,
         "role_stats": role_stats,
         "register_separation": {"pass": register_ok, "issues": reg_checks},
+        "lead_register_consistency": {"pass": lead_reg_ok, "issues": lead_reg_issues},
         "single_accent": {
             "pass": single_accent_ok,
             "break_single_snare_count": break_single_snare_count,

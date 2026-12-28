@@ -163,11 +163,34 @@ def build_report_md(
     lrm_channels = lrm.get("channels", {})
     piano_sum = rm.get("piano_summary", {})
     snare_cnt = rm.get("break_single_snare_count", "n/a")
+
+    c_main = lrm_channels.get("ch_lead1", {})
+    c_sub = lrm_channels.get("ch_lead2", {})
+    c_acc = lrm_channels.get("ch_lead3", {})
+    main_cnt = int(c_main.get("note_count", 0) or 0)
+    sub_cnt = int(c_sub.get("note_count", 0) or 0)
+    acc_cnt = int(c_acc.get("note_count", 0) or 0)
+    main_rng = f"{c_main.get('midi_min', 0)}-{c_main.get('midi_max', 0)}" if main_cnt else "-"
+    sub_rng = f"{c_sub.get('midi_min', 0)}-{c_sub.get('midi_max', 0)}" if sub_cnt else "-"
+    acc_rng = f"{c_acc.get('midi_min', 0)}-{c_acc.get('midi_max', 0)}" if acc_cnt else "-"
+    lead_split_issues: list[str] = []
+    if main_cnt == 0:
+        lead_split_issues.append("Main Lead 0 notes")
+    elif sub_cnt > 0 and int(c_sub.get("midi_max", 0)) < int(c_main.get("midi_min", 0)):
+        lead_split_issues.append(f"Sub Lead ({sub_rng}) strictly below Main Lead ({main_rng})")
+    if 0 < acc_cnt < 16:
+        lead_split_issues.append(f"Lead Accent sparse ({acc_cnt} notes < 16)")
+    lead_consistency_ok = len(lead_split_issues) == 0
+
     lines.extend([
         "",
         "## リード役割分離 & 配置検証",
         f"- **Main Lead 音色選択**: `{rm.get('main_lead_timbre', 'n/a')}` (`{rm.get('main_lead_preset', 'n/a')}`)",
         f"- **音色選択理由**: {rm.get('main_lead_timbre_reason', 'n/a')}",
+        f"- **リード音域分割なし / フレーズ一貫性**: {'PASS' if lead_consistency_ok else 'FAIL (' + '; '.join(lead_split_issues) + ')'}",
+        f"  - `ch_lead1` (**Main Lead / 主旋律・単一チャンネル完結**): {main_cnt} notes, MIDI `{main_rng}`, role=`{c_main.get('role', 'main_lead')}`",
+        f"  - `ch_lead2` (**Sub Lead / 独立カウンター・応答フレーズ**): {sub_cnt} notes, MIDI `{sub_rng}`, role=`{c_sub.get('role', 'sub_lead')}`",
+        f"  - `ch_lead3` (**Lead Accent / 単発アクセント禁止**): {acc_cnt} notes, MIDI `{acc_rng}`, role=`{c_acc.get('role', 'lead_accent')}`",
         f"- **リード+Arp 同時発音最大**: {lrm.get('max_simultaneous_voices', 'n/a')} voices / 同時velocity合計最大: {lrm.get('max_simultaneous_vel_sum', 'n/a')}",
         f"- **ピアノ出現区間**: {piano_sum.get('section_str', 'n/a')} (Outro混入={piano_sum.get('in_outro', 'n/a')})",
         f"- **ブレイク時単発スネア検出**: {snare_cnt}件 ({'PASS' if snare_cnt == 0 else 'FAIL'})",
@@ -389,6 +412,7 @@ def build_report_md(
 
     if midi_val:
         reg_sep = midi_val.get("register_separation", {})
+        lead_reg = midi_val.get("lead_register_consistency", {})
         sing_acc = midi_val.get("single_accent", {})
         p_con = midi_val.get("piano_consecutive", {})
         c7 = midi_val.get("chords_7th", {})
@@ -400,6 +424,7 @@ def build_report_md(
             f"- **MIDIファイル**: `{rm.get('midi_filename', 'n/a')}` (PPQ={midi_val.get('ppq', '?')}, BPM={midi_val.get('bpm', '?')}, TS={midi_val.get('time_signature', '?')}, Key={midi_val.get('key', '?')}, Bars={midi_val.get('total_bars', '?')})",
             f"- **MIDI検証判定**: **{'PASS' if midi_val.get('valid') else 'FAIL'}** (FLP変換スキップ={flp_skipped})",
             f"- **音域分割**: {'PASS' if reg_sep.get('pass') else 'FAIL'} ({'; '.join(reg_sep.get('issues', [])) or 'OK'})",
+            f"- **リード音域一貫性 (MIDI)**: {'PASS' if lead_reg.get('pass', True) else 'FAIL'} ({'; '.join(lead_reg.get('issues', [])) or 'OK'})",
             f"- **単発アクセント**: {'PASS' if sing_acc.get('pass') else 'FAIL'} (break_single_snare={sing_acc.get('break_single_snare_count', 0)}, isolated_lead_accent={sing_acc.get('isolated_lead_accent_count', 0)}/{sing_acc.get('lead_accent_total', 0)})",
             f"- **ピアノ同一音高最大連続回数**: {'PASS' if p_con.get('pass') else 'FAIL'} (top_pitch={p_con.get('max_consecutive_top_pitch', 0)}, any_pitch={p_con.get('max_consecutive_any_pitch', 0)})",
             f"- **全コード7th回避**: {'PASS' if c7.get('pass') else 'FAIL'} (7th={c7.get('seventh_chords', 0)}/{c7.get('total_chords', 0)} chords, non_7th={c7.get('non_seventh_chords', 0)})",

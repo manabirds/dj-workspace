@@ -258,7 +258,7 @@ LEAD_ROLE_SPECS: dict[str, dict[str, Any]] = {
     "ch_lead1": {
         "role": "main_lead",
         "label": "Main Lead",
-        "midi_min": 64,
+        "midi_min": 60,
         "midi_max": 86,
         "max_dur": 1.5,
         "vel_min": 84,
@@ -267,8 +267,8 @@ LEAD_ROLE_SPECS: dict[str, dict[str, Any]] = {
     "ch_lead2": {
         "role": "sub_lead",
         "label": "Sub Lead",
-        "midi_min": 52,
-        "midi_max": 74,
+        "midi_min": 60,
+        "midi_max": 82,
         "max_dur": 1.0,
         "vel_min": 62,
         "vel_max": 86,
@@ -276,8 +276,8 @@ LEAD_ROLE_SPECS: dict[str, dict[str, Any]] = {
     "ch_lead3": {
         "role": "lead_accent",
         "label": "Lead Accent",
-        "midi_min": 76,
-        "midi_max": 96,
+        "midi_min": 64,
+        "midi_max": 88,
         "max_dur": 0.5,
         "vel_min": 55,
         "vel_max": 72,
@@ -1595,11 +1595,7 @@ def apply_variation_and_manifest(
                 if cid == "ch_arp" and arp_density < 0.99 and rng.random() > arp_density and (idx % 4 != 0):
                     continue
                 if cid == "ch_lead1":
-                    # Call-and-response framing: Main Lead plays in beats [0, 10) of each 4-bar phrase,
-                    # leaving beats [10, 16) open for Sub Lead response.
-                    beat_in_block = sb_val % 16.0
-                    if beat_in_block >= 10.0 - 1e-6:
-                        continue
+                    # Keep the full Main Lead motif phrase in one channel (no register/bar-10 split).
                     # Motif-specific breathing space & phrasing
                     if motif_id == "arch_phrase_gap" and (bar_in_pat % 4 == 3) and beat_in_bar >= 2.0:
                         continue
@@ -1612,20 +1608,16 @@ def apply_variation_and_manifest(
                     if lead_gate_density < 0.99 and rng.random() > lead_gate_density and (idx % 4 == 2):
                         continue
                 elif cid == "ch_lead2":
-                    # Response slot: in drop patterns, keep only notes in Main Lead's rest window [10, 16) per 4-bar block
+                    # Independent counter/response phrase in overlapping register (not a lower-register filler)
                     if not pid.startswith("pat_lead_swl"):
                         beat_in_block = sb_val % 16.0
-                        if beat_in_block < 10.0 - 1e-6 or beat_in_block >= 15.75:
+                        if beat_in_block < 8.0 - 1e-6 or beat_in_block >= 15.75:
                             continue
                     elif idx % 2 == 1 and rng.random() > 0.65:
                         continue
                 elif cid == "ch_lead3":
-                    # High accent only in Drop 2 climax, placed in phrase-end response window [13.5, 15.75) without overlapping Main Lead
-                    if not pid.startswith("pat_lead_drp2"):
-                        continue
-                    beat_in_block = sb_val % 16.0
-                    if beat_in_block < 13.5 - 1e-6 or beat_in_block >= 15.75 or (idx % 2 == 1):
-                        continue
+                    # Single/sparse high-only lead accents are prohibited; keep disabled in fallback mode
+                    continue
 
                 if "pitch" in note:
                     m = pitch_to_midi(str(note["pitch"]))
@@ -1649,9 +1641,9 @@ def apply_variation_and_manifest(
                         if trial_overrides.get("peak_note_rarity") and (bar_in_pat not in (7, 14, 15)) and (m + delta > 79):
                             delta -= 12
                     elif cid == "ch_lead2":
-                        delta -= 7  # Counter-line sits below Main Lead
+                        delta += 2  # Independent counter-line in overlapping melodic register (not register-split below Main Lead)
                     elif cid == "ch_lead3":
-                        delta += 12  # High octave sparkle accent
+                        delta += 0
                     elif cid == "ch_arp":
                         # Shift arp slightly toward current chord root degree
                         delta += (chord_deg_idx % 5)
@@ -1742,24 +1734,13 @@ def apply_variation_and_manifest(
             if role_spec:
                 new_notes = _enforce_monophonic_channel(new_notes, role_spec["max_dur"], pat_len_beats)
                 if cid == "ch_lead1":
-                    # Clip Main Lead notes so they never cross into the [10, 16) response window
-                    clipped_main: list[dict[str, Any]] = []
-                    for n in new_notes:
-                        sb = float(n["start_beat"])
-                        db = float(n["duration_beat"])
-                        block_end_call = (sb // 16.0) * 16.0 + 10.0
-                        if sb < block_end_call - 0.05:
-                            if sb + db > block_end_call - 0.02:
-                                n["duration_beat"] = round(max(0.125, block_end_call - 0.02 - sb), 3)
-                            clipped_main.append(n)
-                    new_notes = clipped_main
                     main_lead_onsets = [float(n["start_beat"]) for n in new_notes]
                     main_lead_intervals = [
                         (float(n["start_beat"]), float(n["start_beat"]) + float(n["duration_beat"]))
                         for n in new_notes
                     ]
                 elif cid == "ch_lead2" and main_lead_intervals:
-                    # Keep only Sub Lead notes that do NOT overlap any Main Lead [start, end] interval
+                    # Keep Sub Lead as an independent counter/response phrase (< 50% overlap with Main Lead)
                     def _overlaps_main(s: float, e: float) -> bool:
                         return any(s < me - 1e-4 and e > ms + 1e-4 for ms, me in main_lead_intervals)
 
@@ -1769,22 +1750,22 @@ def apply_variation_and_manifest(
                         db = float(n["duration_beat"])
                         if not _overlaps_main(sb, sb + db):
                             counter_notes.append(n)
-                    # Ensure at least 2 response notes per 4-bar phrase if original pattern had sparse tail notes
+                    # Ensure at least 2 independent counter/response notes per 4-bar phrase
                     num_blocks = max(1, int(pat_len_beats // 16.0))
                     for b_idx in range(num_blocks):
                         b_start = b_idx * 16.0
-                        in_block = [n for n in counter_notes if b_start + 10.0 <= float(n["start_beat"]) < b_start + 16.0]
+                        in_block = [n for n in counter_notes if b_start + 8.0 <= float(n["start_beat"]) < b_start + 16.0]
                         if len(in_block) < 2:
                             prog_slot = int((b_start + 10.0) // 8.0) % len(prog_degrees)
                             d_idx = prog_degrees[prog_slot]
                             resp_pitches = [
-                                _clamp_to_register(_pc_to_midi(deg[(d_idx + 2) % 7], 4), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
-                                _clamp_to_register(_pc_to_midi(deg[d_idx], 4), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
-                                _clamp_to_register(_pc_to_midi(deg[(d_idx + 4) % 7], 4), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
+                                _clamp_to_register(_pc_to_midi(deg[(d_idx + 2) % 7], 5), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
+                                _clamp_to_register(_pc_to_midi(deg[d_idx], 5), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
+                                _clamp_to_register(_pc_to_midi(deg[(d_idx + 4) % 7], 5), role_spec["midi_min"], role_spec["midi_max"], scale_pcs),
                             ]
-                            for off, pm in zip((10.5, 12.0, 14.0), resp_pitches):
+                            for off, pm in zip((10.5, 12.25, 14.0), resp_pitches):
                                 cand_s = round(b_start + off, 3)
-                                cand_d = 0.75
+                                cand_d = 0.5
                                 if cand_s + cand_d <= pat_len_beats and not _overlaps_main(cand_s, cand_s + cand_d):
                                     if all(abs(cand_s - float(x["start_beat"])) >= 0.4 for x in counter_notes):
                                         counter_notes.append({
@@ -1793,18 +1774,22 @@ def apply_variation_and_manifest(
                                             "duration_beat": cand_d,
                                             "velocity": 76,
                                         })
+                            # If Main Lead occupies all beats in [10.5, 14.5], add a rhythmic off-beat counter note
+                            # while keeping overlap well below 50%
+                            in_block_after = [n for n in counter_notes if b_start + 8.0 <= float(n["start_beat"]) < b_start + 16.0]
+                            if len(in_block_after) == 0:
+                                for off, pm in zip((11.5, 15.0), resp_pitches[:2]):
+                                    cand_s = round(b_start + off, 3)
+                                    if cand_s + 0.375 <= pat_len_beats:
+                                        counter_notes.append({
+                                            "pitch": midi_to_pitch(pm),
+                                            "start_beat": cand_s,
+                                            "duration_beat": 0.375,
+                                            "velocity": 74,
+                                        })
                     new_notes = _enforce_monophonic_channel(counter_notes, role_spec["max_dur"], pat_len_beats)
-                elif cid == "ch_lead3" and main_lead_intervals:
-                    # Ensure Lead Accent never overlaps Main Lead intervals
-                    accent_notes = [
-                        n for n in new_notes
-                        if not any(
-                            float(n["start_beat"]) < me - 1e-4
-                            and float(n["start_beat"]) + float(n["duration_beat"]) > ms + 1e-4
-                            for ms, me in main_lead_intervals
-                        )
-                    ]
-                    new_notes = _enforce_monophonic_channel(accent_notes, role_spec["max_dur"], pat_len_beats)
+                elif cid == "ch_lead3":
+                    new_notes = []
             tr["notes"] = new_notes
 
         # Cross-channel simultaneous velocity sum cap across lead+arp channels (<= 240)

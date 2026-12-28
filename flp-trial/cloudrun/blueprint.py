@@ -1164,7 +1164,7 @@ def _build_motif_lead_notes(
         block_offset = block_bar * 4.0
         lift = 12 if (octave_lift_second_half and block_bar >= bars // 2) else 0
         for i, (p_str, sb, dur) in enumerate(zip(pitches, starts, durs)):
-            midi_val = _clamp_register(pitch_to_midi(p_str) + lift, 64, 84, scale_pcs)
+            midi_val = _clamp_register(pitch_to_midi(p_str) + lift, 60, 86, scale_pcs)
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
                 "start_beat": round(block_offset + sb, 3),
@@ -1191,7 +1191,7 @@ def _build_sub_lead_response_notes(
         for k, off in enumerate(resp_offsets):
             if t + 0.75 > w_end - 0.25:
                 break
-            midi_val = _clamp_register(last_midi + off, 62, 81, scale_pcs)
+            midi_val = _clamp_register(last_midi + off, 60, 82, scale_pcs)
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
                 "start_beat": round(block_offset + t, 3),
@@ -1576,18 +1576,18 @@ def build_project_from_blueprint(
             sub_n = _build_sub_lead_response_notes(motif, bars, scale_pcs)
             tracks.append({"channel_id": "ch_lead1", "notes": main_n})
             tracks.append({"channel_id": "ch_lead2", "notes": sub_n})
-            # Single-hit accents are prohibited; only emit ch_lead3 if explicitly enabled with >= 4 non-isolated notes
+            # Single-hit / sparse accents (e.g., 8-note high-only) are prohibited; only emit ch_lead3 if explicitly enabled with >= 16 non-isolated notes
             if drop_seen >= 2 and bool((lead_roles.get("lead_accent") or {}).get("enabled", False)):
                 acc_n = [
                     {
-                        "pitch": _midi_to_pitch(_clamp_register(pitch_to_midi(n["pitch"]) + 12, 72, 91, scale_pcs)),
+                        "pitch": _midi_to_pitch(_clamp_register(pitch_to_midi(n["pitch"]) + 12, 68, 91, scale_pcs)),
                         "start_beat": n["start_beat"],
                         "duration_beat": min(0.5, n["duration_beat"]),
                         "velocity": 96 if (i % 4 == 0) else 90,
                     }
                     for i, n in enumerate(main_n) if (i % 4) in (0, 1)
                 ]
-                if len(acc_n) >= 4:
+                if len(acc_n) >= 16:
                     tracks.append({"channel_id": "ch_lead3", "notes": acc_n})
 
         patterns.append({

@@ -138,6 +138,32 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
             self.assertIn("Main Piano / Break Piano 同時発音区間", md)
             self.assertIn("Sub Lead (ch_lead2) と Main Lead (ch_lead1) の重複割合", md)
             self.assertIn("パッドのコード進行 (実コード列)", md)
+            self.assertIn("リード音域分割なし / フレーズ一貫性", md)
+            self.assertIn("ch_lead1` (**Main Lead", md)
+            self.assertIn("ch_lead2` (**Sub Lead", md)
+            self.assertIn("ch_lead3` (**Lead Accent", md)
+
+    def test_no_lead_register_split_or_sparse_accent_in_fallback(self) -> None:
+        spec = {
+            "title": "Test No Register Split",
+            "bpm": 138,
+            "key": "Gm",
+            "pitch_shift": -2,
+            "lead_topline_contour": "call_response",
+            "legacy_fixed_arrangement": True,
+        }
+        proj = main.apply_variation_and_manifest(self.base_project, spec, seed=15701)
+        lrm = main.compute_lead_role_metrics(proj)
+        chs = lrm["channels"]
+        c1, c2, c3 = chs["ch_lead1"], chs["ch_lead2"], chs["ch_lead3"]
+        self.assertGreater(c1["note_count"], 0)
+        self.assertGreater(c2["note_count"], 0)
+        # Sub Lead must NOT be split strictly below Main Lead
+        self.assertGreaterEqual(c2["midi_max"], c1["midi_min"])
+        # Lead Accent must NOT be a sparse 8-note high-only hit
+        self.assertTrue(c3["note_count"] == 0 or c3["note_count"] >= 16, f"Sparse lead_accent: {c3}")
+        cr = main.compute_lead_call_response_metrics(proj)
+        self.assertTrue(cr["sub_pass"], cr)
 
 
 if __name__ == "__main__":
