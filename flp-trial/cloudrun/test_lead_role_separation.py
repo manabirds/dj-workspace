@@ -26,7 +26,7 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
             proj, _, _ = main.generate_track_json_with_gemini(idx, self.base_project, seed=seed, manifest_data=self.manifest_data)
             lrm = main.compute_lead_role_metrics(proj)
             chs = lrm["channels"]
-            for cid, max_dur in [("ch_lead1", 1.5), ("ch_lead2", 1.0), ("ch_lead3", 0.5), ("ch_arp", 0.20)]:
+            for cid, max_dur in [("ch_lead1", 1.5), ("ch_lead2", 1.0), ("ch_lead3", 0.5), ("ch_arp", 0.45)]:
                 info = chs[cid]
                 if info["note_count"] > 0:
                     self.assertLessEqual(info["max_poly"], 1, f"{cid} must be monophonic")

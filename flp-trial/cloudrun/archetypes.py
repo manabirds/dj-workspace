@@ -189,8 +189,8 @@ ARRANGEMENT_ARCHETYPES: dict[str, dict[str, Any]] = {
         "lead_duration_scale": 0.80,
         "lead_gate_density": 0.74,
         "lead_role_profile": "sparse_groove_to_climax",
-        "main_lead_preset": "Sytrus_Pluck_Classic.fst",
-        "main_lead_label": "Main Lead (Classic Pluck)",
+        "main_lead_preset": "Sytrus_Lead_Trance.fst",
+        "main_lead_label": "Main Lead (Trance Lead)",
         "fx_profile": {
             "cutoff_curve": "exponential_late",
             "reverb_base": 0.36,

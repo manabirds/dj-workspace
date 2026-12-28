@@ -121,6 +121,10 @@
           "type": "string",
           "enum": ["snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"]
         },
+        "arp_pattern_name": {
+          "type": "string",
+          "enum": ["rolling_sway_16th", "syncopated_topline_arp", "octave_bounce_sway"]
+        },
         "arp_chord_sway": { "type": "boolean" },
         "arp_section_density": {
           "type": "object",

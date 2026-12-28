@@ -724,11 +724,18 @@ def validate_midi(
             prev_any = p
             max_consec_any = max(max_consec_any, run_any)
 
-    piano_consec_ok = max_consec_top <= 6
+    piano_consec_ok = max_consec_top <= 4
     if not piano_consec_ok:
         fail_reasons.append(
-            f"Piano consecutive same pitch too high: top={max_consec_top} > 6 (any={max_consec_any})"
+            f"Piano consecutive same pitch too high: top={max_consec_top} > 4 (any={max_consec_any})"
         )
+
+    # 4b. Arp duration diversity check (dur must not be uniform)
+    arp_notes = role_tracks.get("arp", [])
+    arp_unique_durs = sorted({round(int(n["duration_tick"]) / max(1, ppq), 3) for n in arp_notes}) if arp_notes else []
+    arp_dur_ok = len(arp_notes) < 8 or len(arp_unique_durs) >= 2
+    if not arp_dur_ok:
+        fail_reasons.append(f"Arp duration is uniform ({arp_unique_durs}) across {len(arp_notes)} notes")
 
     # 5. All chords 7th check (from pad track)
     pad_notes = role_tracks.get("pad", [])
@@ -811,6 +818,11 @@ def validate_midi(
             "pass": piano_consec_ok,
             "max_consecutive_top_pitch": max_consec_top,
             "max_consecutive_any_pitch": max_consec_any,
+        },
+        "arp_dur_diversity": {
+            "pass": arp_dur_ok,
+            "unique_durations": arp_unique_durs,
+            "note_count": len(arp_notes),
         },
         "chords_7th": {
             "pass": chords_7th_ok,

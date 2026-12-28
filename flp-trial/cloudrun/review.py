@@ -78,6 +78,10 @@ def build_report_md(
     playlist_mixed_tracks = stats.get("playlist_mixed_tracks", [])
     playlist_track_ok = len(playlist_mixed_tracks) == 0
     lead_reverb_ok = bool(stats.get("lead_reverb_pass", True))
+    piano_sum_pre = rm.get("piano_summary", {})
+    piano_consec_ok = bool(piano_sum_pre.get("consecutive_pass", True)) if "consecutive_pass" in piano_sum_pre else True
+    arp_m = rm.get("arp_metrics", {})
+    arp_dur_ok = bool(arp_m.get("dur_non_uniform", True)) if arp_m else True
 
     if not midi_val_ok or flp_skipped:
         status = "FAIL (MIDI段階検証FAILのためFLP変換スキップ)"
@@ -87,7 +91,7 @@ def build_report_md(
         status = "FAIL (Playlist同一Track音色混在を検出)"
     elif not lead_reverb_ok:
         status = "FAIL (Lead Reverb Mix上限超過)"
-    elif not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok or not bp_match_ok:
+    elif not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok or not bp_match_ok or not piano_consec_ok or not arp_dur_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
     elif div_identical:
         status = "WARN / FAIL (構成または組み合わせ完全一致を検出)"
@@ -157,7 +161,7 @@ def build_report_md(
         f"- **Channels JSON/FLP実体**: JSON={len(channels)} (+AudioClip={len(audio_clips)}, +AutoClip={len(automation_clips)}, 計{expected_total_channels}) / FLP={stats.get('channels', 0)} ({'PASS' if ch_ok else 'FAIL'})",
         f"- **サンプル素材実在検証**: {sample_str}",
         f"- **Manifest基準**: {manifest_ok_str}",
-        f"- **ドラム役割別音数**: kick={rm.get('drum_roles', {}).get('kick', 'n/a')} ({rm.get('drum_roles', {}).get('kick_channel', 'n/a')}, vel={rm.get('drum_roles', {}).get('kick_vel', 'n/a')}), snare_clap={rm.get('drum_roles', {}).get('snare_clap', 'n/a')}, hat={rm.get('drum_roles', {}).get('hat', 'n/a')}, other_perc={rm.get('drum_roles', {}).get('other_perc', 'n/a')}",
+        f"- **ドラム役割別音数 (rhythm={rm.get('rhythm_pattern_mode', meta.get('rhythm_pattern_mode', 'n/a'))})**: kick={rm.get('drum_roles', {}).get('kick', 'n/a')} ({rm.get('drum_roles', {}).get('kick_channel', 'n/a')}, vel={rm.get('drum_roles', {}).get('kick_vel', 'n/a')}), snare_clap={rm.get('drum_roles', {}).get('snare_clap', 'n/a')} ({rm.get('drum_roles', {}).get('snare_clap_pct', 'n/a')}%), hat={rm.get('drum_roles', {}).get('hat', 'n/a')} ({rm.get('drum_roles', {}).get('hat_pct', 'n/a')}%), other_perc={rm.get('drum_roles', {}).get('other_perc', 'n/a')} ({rm.get('drum_roles', {}).get('other_perc_pct', 'n/a')}%)",
         f"- **Leadリバーブ設定**: {rm.get('lead_reverb_setting', 'n/a')}",
         f"- **state_store_uri**: `{rm.get('state_store_uri', 'unknown')}`",
         f"- **ステータス**: **{status}**",
@@ -211,17 +215,25 @@ def build_report_md(
         lead_split_issues.append(f"Lead Accent sparse ({acc_cnt} notes < 16)")
     lead_consistency_ok = len(lead_split_issues) == 0
 
+    arp_sec_dens = arp_m.get("section_density", {}) if arp_m else {}
+    arp_sec_str = ", ".join(
+        f"{k}={v.get('notes_per_bar', 0)}/bar ({v.get('notes', 0)} notes/{v.get('bars', 0)}b, 16th={v.get('sixteenth_ratio_pct', 0)}%)"
+        for k, v in arp_sec_dens.items()
+    ) or "n/a"
     lines.extend([
         "",
         "## リード役割分離 & 配置検証",
         f"- **Main Lead 音色選択**: `{rm.get('main_lead_timbre', 'n/a')}` (`{rm.get('main_lead_preset', 'n/a')}`)",
         f"- **音色選択理由**: {rm.get('main_lead_timbre_reason', 'n/a')}",
         f"- **リード音域分割なし / フレーズ一貫性**: {'PASS' if lead_consistency_ok else 'FAIL (' + '; '.join(lead_split_issues) + ')'}",
-        f"  - `ch_lead1` (**Main Lead / 主旋律・単一チャンネル完結**): {main_cnt} notes, MIDI `{main_rng}`, role=`{c_main.get('role', 'main_lead')}`",
-        f"  - `ch_lead2` (**Sub Lead / 独立カウンター・応答フレーズ**): {sub_cnt} notes, MIDI `{sub_rng}`, role=`{c_sub.get('role', 'sub_lead')}`",
-        f"  - `ch_lead3` (**Lead Accent / 単発アクセント禁止**): {acc_cnt} notes, MIDI `{acc_rng}`, role=`{c_acc.get('role', 'lead_accent')}`",
+        f"  - `ch_lead1` (**Main Lead / 主旋律・単一チャンネル完結**): {main_cnt} notes, preset=`{c_main.get('preset', '')}`, MIDI `{main_rng}`, role=`{c_main.get('role', 'main_lead')}`",
+        f"  - `ch_lead2` (**Sub Lead / 独立カウンター・応答フレーズ**): {sub_cnt} notes, preset=`{c_sub.get('preset', '')}`, MIDI `{sub_rng}`, role=`{c_sub.get('role', 'sub_lead')}`",
+        f"  - `ch_lead3` (**Lead Accent / 単発アクセント禁止**): {acc_cnt} notes, preset=`{c_acc.get('preset', '')}`, MIDI `{acc_rng}`, role=`{c_acc.get('role', 'lead_accent')}`",
         f"- **リード+Arp 同時発音最大**: {lrm.get('max_simultaneous_voices', 'n/a')} voices / 同時velocity合計最大: {lrm.get('max_simultaneous_vel_sum', 'n/a')}",
         f"- **ピアノ出現区間**: {piano_sum.get('section_str', 'n/a')} (Outro混入={piano_sum.get('in_outro', 'n/a')})",
+        f"- **ピアノ同一音高最大連続回数 (実測/上限<=4)**: {'PASS' if piano_consec_ok else 'FAIL'} (top_pitch={piano_sum.get('max_consecutive_top_pitch', 'n/a')}, any_pitch={piano_sum.get('max_consecutive_any_pitch', 'n/a')})",
+        f"- **Arp型名・設計**: `{arp_m.get('arp_pattern_name', 'n/a')}` (chord_sway={arp_m.get('chord_sway', 'n/a')}, dur={arp_m.get('dur_min', 0)}..{arp_m.get('dur_max', 0)}, unique_durs={arp_m.get('dur_unique_count', 0)}, {'PASS' if arp_dur_ok else 'FAIL'})",
+        f"- **Arpセクション別密度 (実測)**: {arp_sec_str}",
         f"- **ブレイク時単発スネア検出**: {snare_cnt}件 ({'PASS' if snare_cnt == 0 else 'FAIL'})",
         f"- **Kick 音色変更**: {rm.get('kick_change_summary', 'n/a')}",
     ])

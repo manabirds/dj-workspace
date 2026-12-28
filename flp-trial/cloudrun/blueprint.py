@@ -537,11 +537,14 @@ def parse_and_validate_blueprint(
     fill_style = str(rhy.get("fill_style", "snare_roll_build"))
     if fill_style not in ("snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"):
         fill_style = "snare_roll_build"
+    arp_pattern_name = str(rhy.get("arp_pattern_name", "rolling_sway_16th"))
+    if arp_pattern_name not in ("rolling_sway_16th", "syncopated_topline_arp", "octave_bounce_sway"):
+        arp_pattern_name = "rolling_sway_16th"
     raw_sec_dens = rhy.get("arp_section_density") if isinstance(rhy.get("arp_section_density"), dict) else {}
     arp_sec_dens = {
-        "break": round(max(0.25, min(1.0, float(raw_sec_dens.get("break", 0.5)))), 2),
-        "buildup": round(max(0.5, min(1.0, float(raw_sec_dens.get("buildup", 0.75)))), 2),
-        "drop": round(max(0.75, min(1.0, float(raw_sec_dens.get("drop", 1.0)))), 2),
+        "break": round(max(0.25, min(1.0, float(raw_sec_dens.get("break", 0.45)))), 2),
+        "buildup": round(max(0.5, min(1.0, float(raw_sec_dens.get("buildup", 0.72)))), 2),
+        "drop": round(max(0.75, min(1.0, float(raw_sec_dens.get("drop", 0.90)))), 2),
     }
     bp["rhythm"] = {
         "mode": str(rhy.get("mode", "offbeat_open_ride")),
@@ -551,6 +554,7 @@ def parse_and_validate_blueprint(
         "sub_bass_vel": max(112, min(118, int(rhy.get("sub_bass_vel", 114)))),
         "hat_density": max(0.4, min(1.0, float(rhy.get("hat_density", 0.85)))),
         "fill_style": fill_style,
+        "arp_pattern_name": arp_pattern_name,
         "arp_chord_sway": bool(rhy.get("arp_chord_sway", True)),
         "arp_section_density": arp_sec_dens,
     }
@@ -564,7 +568,8 @@ def parse_and_validate_blueprint(
     main_preset = str(main_lead_cfg.get("preset") or arch_def["main_lead_preset"])
     # Drop default must be sustain synth, never Classic Pluck
     if "pluck" in main_preset.lower():
-        main_preset = arch_def["main_lead_preset"]
+        cand_preset = arch_def["main_lead_preset"]
+        main_preset = "Sytrus_Lead_FatSaw.fst" if "pluck" in cand_preset.lower() else cand_preset
     main_lead_norm = {
         "preset": main_preset,
         "sections": main_lead_cfg.get("sections") or ["drop"],
@@ -596,6 +601,7 @@ def parse_and_validate_blueprint(
             "preset": "Sytrus_Pluck_Trance2.fst",
             "sections": ["buildup", "drop", "break"],
             "role": "motif_topline_arp",
+            "pattern_name": arp_pattern_name,
             "cutoff_base": cutoff_base,
             "chord_sway": bp["rhythm"]["arp_chord_sway"],
             "section_density": arp_sec_dens,
@@ -670,7 +676,7 @@ def _deterministic_batch_pad_progression(
             {"name": "Outro", "kind": "outro", "bars": 12},
         ],
     ]
-    sections = copy.deepcopy(section_templates[(seed + index * 3) % len(section_templates)])
+    sections = copy.deepcopy(section_templates[(seed + (seed // 4) + index * 3) % len(section_templates)])
 
     prog_choices = [
         {"id": "emotional_vi_iii_vii_iv", "label": "vi-III-VII-IV", "degrees": [5, 2, 6, 3], "aggression": "balanced", "aggression_score": 0.55, "seventh_chord_positions": [2]},
@@ -789,14 +795,16 @@ def _deterministic_batch_rhythm_arp(
     archetype_id: str,
     concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Batch 4 (local): decide kick, fill style, arp chord sway, section density, and FX policy."""
+    """Batch 4 (local): decide kick, fill style, arp pattern/sway/density, and FX policy."""
     arch_def = ARRANGEMENT_ARCHETYPES.get(archetype_id, ARRANGEMENT_ARCHETYPES[BLUEPRINT_PROTOTYPE_ARCHETYPE])
-    rhythm_modes = ["offbeat_open_ride", "classic_16th_drive", "sparse_anthem_groove"]
+    rhythm_modes = ["offbeat_open_ride", "classic_16th_drive", "syncopated_tribal_perc", "sparse_anthem_groove"]
     mb_patterns = ["rolling_16th", "offbeat_gallop", "syncopated_16th"]
     fill_styles = ["snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop"]
+    arp_styles = ["rolling_sway_16th", "syncopated_topline_arp", "octave_bounce_sway"]
     directives = (concept or {}).get("design_directives", {})
     pref_rhythm = directives.get("rhythm_pattern_mode")
     chosen_rhythm_mode = pref_rhythm if pref_rhythm in rhythm_modes else rhythm_modes[(seed + index) % len(rhythm_modes)]
+    chosen_arp_style = arp_styles[(seed + index) % len(arp_styles)]
     cutoff_offset = int(directives.get("arp_cutoff_offset", 0))
     arp_cutoff = max(140, min(175, 150 + (seed % 15) + cutoff_offset))
     return {
@@ -808,8 +816,9 @@ def _deterministic_batch_rhythm_arp(
             "sub_bass_vel": 114,
             "hat_density": 0.85,
             "fill_style": fill_styles[(seed + index) % len(fill_styles)],
+            "arp_pattern_name": chosen_arp_style,
             "arp_chord_sway": True,
-            "arp_section_density": {"break": 0.5, "buildup": 0.75, "drop": 1.0},
+            "arp_section_density": {"break": 0.45, "buildup": 0.72, "drop": 0.90},
         },
         "arp_cutoff_base": arp_cutoff,
         "fx_policy": {
@@ -1261,43 +1270,74 @@ def _build_piano_from_motif(
     prog_degrees: list[int],
     is_buildup: bool,
 ) -> list[dict[str, Any]]:
-    """Present the blueprint motif on piano (Break: expressive motif + chord root; Build: octave-lifted drive)."""
+    """Present the blueprint motif on piano as an expressive riff/melody without mechanical single-note repeats."""
     notes: list[dict[str, Any]] = []
     pitches = motif["pitches"]
     starts = motif["start_beats"]
     durs = motif["durations"]
 
     for bar_idx in range(bars):
+        # Leave final 2 beats of buildup silent for clean drop breath
+        if is_buildup and bar_idx == bars - 1:
+            continue
         deg_idx = prog_degrees[(bar_idx // 2) % len(prog_degrees)]
         root_pc = degrees[deg_idx % len(degrees)]
+        third_pc = degrees[(deg_idx + 2) % len(degrees)]
         fifth_pc = degrees[(deg_idx + 4) % len(degrees)]
+        ninth_pc = degrees[(deg_idx + 1) % len(degrees)]
         bass_midi = _clamp_register(12 * 4 + root_pc, 48, 59, scale_pcs)
-        fifth_midi = _clamp_register(12 * 5 + fifth_pc, 60, 71, scale_pcs)
+        third_midi = _clamp_register(12 * 5 + third_pc, 60, 72, scale_pcs)
+        fifth_midi = _clamp_register(12 * 5 + fifth_pc, 60, 74, scale_pcs)
+        ninth_midi = _clamp_register(12 * 5 + ninth_pc, 62, 76, scale_pcs)
         bar_off = bar_idx * 4.0
-        notes.append({
-            "pitch": _midi_to_pitch(bass_midi),
-            "start_beat": bar_off,
-            "duration_beat": 3.5 if not is_buildup else 1.5,
-            "velocity": 82 if not is_buildup else 88,
-        })
-        if is_buildup:
-            for beat_step in (0.0, 1.5, 3.0):
+
+        if not is_buildup:
+            # Break: alternate root and moving inner voice across bars so no single pitch repeats mechanically
+            if bar_idx % 2 == 0:
+                notes.append({"pitch": _midi_to_pitch(bass_midi), "start_beat": bar_off, "duration_beat": 2.5, "velocity": 80})
+                notes.append({"pitch": _midi_to_pitch(fifth_midi), "start_beat": round(bar_off + 2.5, 3), "duration_beat": 1.0, "velocity": 76})
+            else:
+                notes.append({"pitch": _midi_to_pitch(third_midi), "start_beat": bar_off, "duration_beat": 1.5, "velocity": 78})
+                notes.append({"pitch": _midi_to_pitch(ninth_midi), "start_beat": round(bar_off + 2.0, 3), "duration_beat": 1.0, "velocity": 82})
+        else:
+            # Buildup: rhythmic melodic riff (moving chord tones + space, never repeating same single note)
+            riff_steps = (
+                (0.0, bass_midi, 1.0, 84),
+                (1.5, fifth_midi, 0.75, 86),
+                (2.5, third_midi if bar_idx % 2 == 0 else ninth_midi, 0.75, 88),
+            )
+            for beat_step, m_val, dur_b, vel_b in riff_steps:
                 notes.append({
-                    "pitch": _midi_to_pitch(fifth_midi),
+                    "pitch": _midi_to_pitch(m_val),
                     "start_beat": round(bar_off + beat_step, 3),
-                    "duration_beat": 0.5,
-                    "velocity": 84,
+                    "duration_beat": dur_b,
+                    "velocity": vel_b,
                 })
 
-    # Overlay the motif melody itself in Piano register so Piano -> Lead handoff is audible
+    # Overlay the motif melody itself in Piano register so Piano -> Lead handoff is audible,
+    # clamping consecutive identical melody pitches to <= 2.
+    prev_mel_midi: int | None = None
+    mel_consec = 0
     for block_bar in range(0, bars, 4):
         block_offset = block_bar * 4.0
         oct_shift = 12 if (is_buildup or block_bar >= bars // 2) else 0
         for p_str, sb, dur in zip(pitches, starts, durs):
+            abs_sb = round(block_offset + sb, 3)
+            if is_buildup and abs_sb >= (bars * 4.0 - 2.0):
+                continue
             midi_val = _clamp_register(pitch_to_midi(p_str) + oct_shift, 60, 84, scale_pcs)
+            if prev_mel_midi is not None and midi_val == prev_mel_midi:
+                mel_consec += 1
+                if mel_consec >= 2:
+                    alt_step = 2 if (midi_val + 2) <= 84 else -2
+                    midi_val = _clamp_register(midi_val + alt_step, 60, 84, scale_pcs)
+                    mel_consec = 1
+            else:
+                mel_consec = 1
+            prev_mel_midi = midi_val
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
-                "start_beat": round(block_offset + sb, 3),
+                "start_beat": abs_sb,
                 "duration_beat": dur,
                 "velocity": 94 if is_buildup else 88,
             })
@@ -1314,12 +1354,14 @@ def _build_arp_from_motif(
     section_kind: str = "drop",
     chord_sway: bool = True,
     section_density: dict[str, float] | None = None,
+    arp_pattern_name: str = "rolling_sway_16th",
 ) -> list[dict[str, Any]]:
-    """Build rolling arp with section-based density, milestone-beat chord sway, and varied note durations."""
+    """Build expressive arp with named style, section-based density, milestone-beat chord sway, topline contour, and rests."""
     notes: list[dict[str, Any]] = []
     motif_midis = [pitch_to_midi(p) for p in motif["pitches"]]
-    dens_map = section_density or {"break": 0.5, "buildup": 0.75, "drop": 1.0}
-    target_density = float(dens_map.get(section_kind, 1.0))
+    dens_map = section_density or {"break": 0.45, "buildup": 0.72, "drop": 0.90}
+    target_density = float(dens_map.get(section_kind, 0.90))
+    topline_contour = (0, 2, 4, -2)
 
     for bar_idx in range(bars):
         deg_idx = prog_degrees[(bar_idx // 2) % len(prog_degrees)]
@@ -1327,34 +1369,78 @@ def _build_arp_from_motif(
         third_pc = degrees[(deg_idx + 2) % len(degrees)]
         fifth_pc = degrees[(deg_idx + 4) % len(degrees)]
         seventh_pc = degrees[(deg_idx + 6) % len(degrees)]
+        ninth_pc = degrees[(deg_idx + 1) % len(degrees)]
         base_chord = [
             _clamp_register(12 * 5 + root_pc, 60, 74, scale_pcs),
             _clamp_register(12 * 5 + third_pc, 64, 78, scale_pcs),
             _clamp_register(12 * 5 + fifth_pc, 67, 81, scale_pcs),
         ]
-        sway_tone = _clamp_register(12 * 5 + seventh_pc, 67, 84, scale_pcs)
-        topline_midi = _clamp_register(motif_midis[bar_idx % len(motif_midis)], 67, 84, scale_pcs)
-        arp_seq = [base_chord[0], base_chord[1], base_chord[2], topline_midi]
+        sway_7th = _clamp_register(12 * 5 + seventh_pc, 67, 84, scale_pcs)
+        sway_9th = _clamp_register(12 * 5 + ninth_pc, 67, 84, scale_pcs)
+        contour_shift = topline_contour[bar_idx % len(topline_contour)]
+        topline_midi = _clamp_register(motif_midis[bar_idx % len(motif_midis)] + contour_shift, 67, 84, scale_pcs)
+
+        if arp_pattern_name == "syncopated_topline_arp":
+            arp_seq = [base_chord[0], topline_midi, base_chord[2], base_chord[1]]
+        elif arp_pattern_name == "octave_bounce_sway":
+            hi_root = _clamp_register(base_chord[0] + 12, 67, 84, scale_pcs)
+            arp_seq = [base_chord[0], base_chord[2], hi_root, topline_midi]
+        else:  # rolling_sway_16th
+            arp_seq = [base_chord[0], base_chord[1], base_chord[2], topline_midi]
+
         is_milestone_bar = (bar_idx % 2 == 1)
+        is_phrase_end_bar = (bar_idx % 4 == 3)
         bar_off = bar_idx * 4.0
+
         for step in range(16):
-            # Section-based density gating
-            if target_density <= 0.55 and (step % 2 == 1):
+            # Clean 2-beat breath before drop on final buildup bar
+            if section_kind == "buildup" and bar_idx == bars - 1 and step >= 8:
                 continue
-            if target_density <= 0.8 and (step % 4 == 3):
+            # Purposeful breathing rests at 4-bar phrase boundaries
+            if is_phrase_end_bar and step in (14, 15):
                 continue
+            # Pattern & section-based density gating (drop = 16th-heavy backing arp; break = sparse)
+            if section_kind == "break":
+                if target_density <= 0.50 and (step % 2 == 1):
+                    continue
+                if step in (6, 7, 15):
+                    continue
+            elif section_kind == "buildup":
+                if target_density <= 0.80 and (step % 4 == 3):
+                    continue
+            else:  # drop: 16th backing arp with style-specific micro-rests
+                if arp_pattern_name == "syncopated_topline_arp" and step in (4, 12):
+                    continue
+                if arp_pattern_name == "octave_bounce_sway" and (bar_idx % 2 == 0) and step == 15:
+                    continue
+
             sb = bar_off + step * 0.25
             midi_val = arp_seq[step % 4]
-            # Sway chord on milestone beats (final beat of even-numbered phrase bars)
-            if chord_sway and is_milestone_bar and step >= 12:
-                midi_val = sway_tone if (step % 2 == 0) else _clamp_register(topline_midi + 2, 67, 84, scale_pcs)
-            dur = 0.35 if (target_density <= 0.55) else (0.30 if (step % 4 == 0) else (0.18 if step % 2 == 1 else 0.24))
+            # Milestone-beat chord sway: shift chord color on beat 3-4 of even-numbered phrase bars
+            if chord_sway and is_milestone_bar and step >= 10:
+                if step % 4 in (0, 2):
+                    midi_val = sway_7th
+                elif step % 4 == 1:
+                    midi_val = sway_9th
+                else:
+                    midi_val = _clamp_register(topline_midi + 2, 67, 84, scale_pcs)
+
+            # Non-uniform durations by metric accent & section
+            if section_kind == "break":
+                dur = 0.42 if (step % 4 == 0) else 0.30
+            elif step % 4 == 0:
+                dur = 0.28
+            elif step % 2 == 0:
+                dur = 0.22
+            else:
+                dur = 0.16
+
             cutoff_val = max(140, min(175, cutoff_base + ((step % 4) * 4) - 4))
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
                 "start_beat": round(sb, 3),
                 "duration_beat": dur,
-                "velocity": 96 if step % 4 == 0 else 86,
+                "velocity": 96 if step % 4 == 0 else (88 if step % 2 == 0 else 80),
                 "cutoff": cutoff_val,
             })
     return notes
@@ -1482,19 +1568,61 @@ def _build_drum_notes(
         if kind == "drop":
             for beat in (1.0, 3.0):
                 drum_notes.append({"pitch": "D#2", "start_beat": bar_off + beat, "duration_beat": 0.25, "velocity": 106})
-            for beat in range(4):
-                drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 98})
-                if mode != "sparse_anthem_groove" or hat_density >= 0.8:
-                    drum_notes.append({"pitch": "F#2", "start_beat": bar_off + beat + 0.25, "duration_beat": 0.2, "velocity": 78})
+            if mode == "classic_16th_drive":
+                # High-density 16th closed hats + offbeat open hats + minimal 8-bar crash/ride
+                for beat in range(4):
+                    drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 98})
+                    for sub in (0.25, 0.75):
+                        drum_notes.append({"pitch": "F#2", "start_beat": bar_off + beat + sub, "duration_beat": 0.18, "velocity": 76})
+                if bar_idx % 8 == 0:
+                    drum_notes.append({"pitch": "C#3", "start_beat": bar_off, "duration_beat": 0.5, "velocity": 92})
+            elif mode == "offbeat_open_ride":
+                # Offbeat open hats + 8th ride (other_perc) + layered beat-4 snare every 2nd bar
+                for beat in range(4):
+                    drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.28, "velocity": 98})
+                    drum_notes.append({"pitch": "C#3", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 72})
+                    if beat % 2 == 0:
+                        drum_notes.append({"pitch": "F#2", "start_beat": bar_off + beat, "duration_beat": 0.2, "velocity": 74})
+                if bar_idx % 2 == 1:
+                    drum_notes.append({"pitch": "D2", "start_beat": bar_off + 3.0, "duration_beat": 0.25, "velocity": 94})
+            elif mode == "syncopated_tribal_perc":
+                # 8th hats + rich syncopated tribal percussion (F2/G2/A2) + ghost snare on bar-4 turnaround
+                for beat in range(4):
+                    drum_notes.append({"pitch": "F#2", "start_beat": bar_off + beat, "duration_beat": 0.2, "velocity": 76})
+                    drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 94})
+                    perc_p = "F2" if (beat % 2 == 0) else "G2"
+                    drum_notes.append({"pitch": perc_p, "start_beat": bar_off + beat + 0.75, "duration_beat": 0.2, "velocity": 78})
+                    if beat in (1, 3):
+                        drum_notes.append({"pitch": "A2", "start_beat": bar_off + beat + 0.25, "duration_beat": 0.2, "velocity": 70})
+                if bar_idx % 4 == 3:
+                    drum_notes.append({"pitch": "D2", "start_beat": bar_off + 3.5, "duration_beat": 0.2, "velocity": 90})
+            else:  # sparse_anthem_groove
+                # Spacious anthem groove: offbeat open hat + sparse closed hat on beats 2 & 4 + rare 4-bar ride
+                for beat in range(4):
+                    drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.28, "velocity": 96})
+                    if beat in (1, 3):
+                        drum_notes.append({"pitch": "F#2", "start_beat": bar_off + beat + 0.25, "duration_beat": 0.18, "velocity": 72})
+                if bar_idx % 4 == 0:
+                    drum_notes.append({"pitch": "C#3", "start_beat": bar_off, "duration_beat": 0.5, "velocity": 86})
         elif kind == "intro":
             for beat in range(4):
+                if mode == "sparse_anthem_groove" and beat % 2 == 0:
+                    continue
                 drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 88})
+                if mode == "classic_16th_drive":
+                    drum_notes.append({"pitch": "F#2", "start_beat": bar_off + beat + 0.25, "duration_beat": 0.18, "velocity": 70})
+                elif mode == "syncopated_tribal_perc" and beat in (1, 3):
+                    drum_notes.append({"pitch": "F2", "start_beat": bar_off + beat + 0.75, "duration_beat": 0.2, "velocity": 70})
         elif kind == "outro":
             if bar_idx < bars // 2:
                 for beat in (1.0, 3.0):
                     drum_notes.append({"pitch": "D#2", "start_beat": bar_off + beat, "duration_beat": 0.25, "velocity": 92})
             for beat in range(4):
+                if mode == "sparse_anthem_groove" and bar_idx >= bars // 2 and beat % 2 == 1:
+                    continue
                 drum_notes.append({"pitch": "G#2", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.25, "velocity": 84})
+                if mode == "offbeat_open_ride" and bar_idx < bars // 2:
+                    drum_notes.append({"pitch": "C#3", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.22, "velocity": 68})
         elif kind == "buildup":
             fill_style = str(rhythm.get("fill_style", "snare_roll_build"))
             # Buildup fill pattern selected from multiple fill styles (leave final 2 beats silent for drop breath)
@@ -1619,6 +1747,7 @@ def build_project_from_blueprint(
                 section_kind=kind,
                 chord_sway=bool(rhythm.get("arp_chord_sway", True)),
                 section_density=rhythm.get("arp_section_density"),
+                arp_pattern_name=str(rhythm.get("arp_pattern_name", "rolling_sway_16th")),
             )
             tracks.append({"channel_id": "ch_arp", "notes": arp_n})
 
@@ -1709,6 +1838,7 @@ def build_project_from_blueprint(
             "rhythm_pattern_mode": rhythm["mode"],
             "rhythm_pattern_label": f"{rhythm['mode']} ({rhythm['mid_bass_pattern']})",
             "rhythm_pattern_reason": "Generated directly from Blueprint rhythm",
+            "arp_pattern_name": rhythm.get("arp_pattern_name", "rolling_sway_16th"),
             "lead_motif_style": motif["contour"],
             "lead_motif_reason": f"Motif-first ({len(motif['pitches'])} notes: {'-'.join(motif['pitches'][:6])})",
             "main_lead_timbre": "synth",

@@ -289,7 +289,7 @@ LEAD_ROLE_SPECS: dict[str, dict[str, Any]] = {
         "label": "Arp Backing",
         "midi_min": 48,
         "midi_max": 74,
-        "max_dur": 0.20,
+        "max_dur": 0.45,
         "vel_min": 72,
         "vel_max": 108,
     },
@@ -1743,8 +1743,10 @@ def apply_variation_and_manifest(
                     elif cid == "ch_lead3":
                         delta += 0
                     elif cid == "ch_arp":
-                        # Shift arp slightly toward current chord root degree
+                        # Shift arp toward current chord root degree + milestone-beat chord sway + topline contour
                         delta += (chord_deg_idx % 5)
+                        if (bar_in_pat % 2 == 1) and (float(note.get("start_beat", 0.0)) % 4.0) >= 2.5:
+                            delta += 2  # Milestone-beat chord sway
                         if arp_mode == "octave_jump" and (idx % 4 == 3):
                             delta += 12
                         elif arp_mode == "fifth_accent" and (idx % 4 == 2):
@@ -1797,6 +1799,14 @@ def apply_variation_and_manifest(
                     if role_spec:
                         if cid in ("ch_lead1", "ch_lead2"):
                             db = min(role_spec["max_dur"], max(0.125, round(db * lead_dur_scale, 3)))
+                        elif cid == "ch_arp":
+                            if idx % 4 == 0:
+                                db = 0.28 if "drp" in pid or "drop" in pid else 0.36
+                            elif idx % 2 == 0:
+                                db = 0.20
+                            else:
+                                db = 0.14
+                            db = min(role_spec["max_dur"], db)
                         else:
                             db = min(role_spec["max_dur"], max(0.125, round(db, 3)))
                     elif "mid_bass" in cid:
@@ -1942,6 +1952,7 @@ def apply_variation_and_manifest(
     # Inject Transition FX (reverse cymbal, drop impact/crash, drop kick) & Lead Automation clips
     _inject_transition_fx_and_automation(proj, plan, fx_profile=fx_profile)
     _split_multichannel_patterns_by_track(proj)
+    proj.setdefault("meta", {})["arp_pattern_name"] = arp_mode
 
     return proj
 
@@ -2042,6 +2053,7 @@ def compute_drum_role_stats(proj: dict[str, Any]) -> dict[str, Any]:
                     else:
                         perc_n += 1
     kick_vel = kick_vels[0] if (kick_vels and len(set(kick_vels)) == 1) else (round(sum(kick_vels) / len(kick_vels), 1) if kick_vels else "n/a")
+    non_kick_total = snare_n + hat_n + perc_n
     return {
         "kick_channel": "DSP Kick 138 (FPC_Drums.fst / FPC 1 Kick.wav @ B4)",
         "kick": kick_n,
@@ -2049,6 +2061,9 @@ def compute_drum_role_stats(proj: dict[str, Any]) -> dict[str, Any]:
         "snare_clap": snare_n,
         "hat": hat_n,
         "other_perc": perc_n,
+        "snare_clap_pct": round(100.0 * snare_n / non_kick_total, 1) if non_kick_total else 0.0,
+        "hat_pct": round(100.0 * hat_n / non_kick_total, 1) if non_kick_total else 0.0,
+        "other_perc_pct": round(100.0 * perc_n / non_kick_total, 1) if non_kick_total else 0.0,
     }
 
 
@@ -2176,10 +2191,131 @@ def compute_piano_summary(proj: dict[str, Any]) -> dict[str, Any]:
             "notes": note_count * int(cl.get("repeat", 1)),
         })
     outro_start_bar = int(proj.get("meta", {}).get("arrangement_plan", {}).get("outro_start_bar", 97))
+    # Compute consecutive same-pitch run across expanded piano timeline
+    piano_events: list[tuple[float, int]] = []
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pat = pat_map.get(cl.get("pattern_id"))
+        if not pat:
+            continue
+        start_bar = int(cl.get("start_bar", 1))
+        pat_bars = int(pat.get("length_bars", 4))
+        rep = max(1, int(cl.get("repeat", 1)))
+        for r in range(rep):
+            base_beat = (start_bar - 1 + r * pat_bars) * 4.0
+            for tr in pat.get("tracks", []):
+                if tr.get("channel_id") != "ch_piano":
+                    continue
+                for n in tr.get("notes", []):
+                    piano_events.append((round(base_beat + float(n.get("start_beat", 0.0)), 3), pitch_to_midi(str(n.get("pitch", "A4")))))
+    max_consec_top = 0
+    max_consec_any = 0
+    if piano_events:
+        piano_events.sort(key=lambda x: (x[0], x[1]))
+        groups: list[list[int]] = []
+        cur_t = piano_events[0][0]
+        cur_g: list[int] = []
+        for t_b, m_v in piano_events:
+            if abs(t_b - cur_t) <= 0.0625:
+                cur_g.append(m_v)
+            else:
+                groups.append(cur_g)
+                cur_t = t_b
+                cur_g = [m_v]
+        if cur_g:
+            groups.append(cur_g)
+        run_top = prev_top = 0
+        for grp in groups:
+            top_p = max(grp)
+            run_top = (run_top + 1) if top_p == prev_top else 1
+            prev_top = top_p
+            max_consec_top = max(max_consec_top, run_top)
+        run_any = prev_any = 0
+        for _, m_v in piano_events:
+            run_any = (run_any + 1) if m_v == prev_any else 1
+            prev_any = m_v
+            max_consec_any = max(max_consec_any, run_any)
     return {
         "sections": sections,
         "section_str": ", ".join(f"{s['pattern_id']} (bars {s['start_bar']}-{s['end_bar']}, {s['notes']} notes)" for s in sections) or "none",
         "in_outro": any(s["end_bar"] >= outro_start_bar for s in sections),
+        "max_consecutive_top_pitch": max_consec_top,
+        "max_consecutive_any_pitch": max_consec_any,
+        "consecutive_pass": max_consec_top <= 4,
+    }
+
+
+def compute_arp_metrics(proj: dict[str, Any]) -> dict[str, Any]:
+    """Compute arp style name, section-wise note density, and duration diversity from project JSON."""
+    meta = proj.get("meta", {})
+    bp_rhythm = (meta.get("blueprint") or {}).get("rhythm", {}) if isinstance(meta.get("blueprint"), dict) else {}
+    arp_name = str(meta.get("arp_pattern_name") or bp_rhythm.get("arp_pattern_name") or meta.get("arp_pattern_mode") or "unknown")
+    chord_sway = bool(bp_rhythm.get("arp_chord_sway", True))
+    pat_map = {p.get("id"): p for p in proj.get("patterns", [])}
+    sec_defs = proj.get("arrangement", {}).get("sections", [])
+
+    def _bar_kind(bar_1idx: int) -> str:
+        for s in sec_defs:
+            sb = int(s.get("start_bar", 1))
+            ln = int(s.get("bars", s.get("length_bars", 0)))
+            if sb <= bar_1idx < sb + ln:
+                return str(s.get("kind", "other"))
+        return "other"
+
+    sec_stats: dict[str, dict[str, Any]] = {}
+    for s in sec_defs:
+        k = str(s.get("kind", "other"))
+        if k in ("break", "buildup", "drop"):
+            entry = sec_stats.setdefault(k, {"bars": 0, "notes": 0, "sixteenth_notes": 0})
+            entry["bars"] += int(s.get("bars", s.get("length_bars", 0)))
+
+    durs: list[float] = []
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pat = pat_map.get(cl.get("pattern_id"))
+        if not pat:
+            continue
+        start_bar = int(cl.get("start_bar", 1))
+        pat_bars = int(pat.get("length_bars", 4))
+        rep = max(1, int(cl.get("repeat", 1)))
+        for r in range(rep):
+            bar_base = start_bar + r * pat_bars
+            for tr in pat.get("tracks", []):
+                if tr.get("channel_id") != "ch_arp":
+                    continue
+                for n in tr.get("notes", []):
+                    sb = float(n.get("start_beat", 0.0))
+                    db = round(float(n.get("duration_beat", 0.25)), 3)
+                    durs.append(db)
+                    bar_idx = bar_base + int(sb // 4.0)
+                    k = _bar_kind(bar_idx)
+                    if k not in sec_stats:
+                        sec_stats[k] = {"bars": 0, "notes": 0, "sixteenth_notes": 0}
+                    sec_stats[k]["notes"] += 1
+                    frac = round(sb % 0.5, 3)
+                    if abs(frac - 0.25) < 0.03 or db <= 0.25:
+                        sec_stats[k]["sixteenth_notes"] += 1
+
+    section_density: dict[str, dict[str, Any]] = {}
+    for k, st in sec_stats.items():
+        bars_k = max(1, int(st["bars"]))
+        notes_k = int(st["notes"])
+        section_density[k] = {
+            "bars": st["bars"],
+            "notes": notes_k,
+            "notes_per_bar": round(notes_k / bars_k, 2),
+            "sixteenth_ratio_pct": round(100.0 * st["sixteenth_notes"] / notes_k, 1) if notes_k else 0.0,
+        }
+
+    unique_durs = sorted(set(durs))
+    return {
+        "arp_pattern_name": arp_name,
+        "chord_sway": chord_sway,
+        "note_count": len(durs),
+        "dur_min": min(durs) if durs else 0.0,
+        "dur_max": max(durs) if durs else 0.0,
+        "dur_unique_count": len(unique_durs),
+        "unique_durs": unique_durs[:10],
+        "dur_non_uniform": len(durs) < 8 or len(unique_durs) >= 2,
+        "section_density": section_density,
     }
 
 
@@ -2866,6 +3002,7 @@ def run_generator(
         "key_check": check_key_consistency(project_data),
         "drum_roles": compute_drum_role_stats(project_data),
         "lead_role_metrics": compute_lead_role_metrics(project_data),
+        "arp_metrics": compute_arp_metrics(project_data),
         "piano_summary": compute_piano_summary(project_data),
         "piano_overlap": compute_piano_overlap_metrics(project_data),
         "lead_call_response": compute_lead_call_response_metrics(project_data),
