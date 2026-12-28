@@ -167,7 +167,7 @@ class UniqueNamingTest(unittest.TestCase):
                     main.main()
 
             uploaded_names = [f["name"] for f in drive.files().files]
-            self.assertEqual(len(uploaded_names), 18)
+            self.assertEqual(len(uploaded_names), 24)  # 4 files (.mid, .json, _report.md, .flp) x 3 tracks x 2 batches
             self.assertEqual(len(uploaded_names), len(set(uploaded_names)), f"Collision detected: {uploaded_names}")
 
             by_name = {f["name"]: f["content"] for f in drive.files().files}

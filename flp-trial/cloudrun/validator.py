@@ -9,7 +9,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
 from build_flp import NOTE_STRUCT, parse_flp_events  # noqa: E402
-from build_midi import pitch_to_midi  # noqa: E402
+from build_midi import (  # noqa: E402
+    CHANNEL_TO_ROLE_NAME,
+    parse_midi_bytes,
+    pitch_to_midi,
+    resolve_role_track_name,
+)
 from sample_guard import audit_and_remediate_flp_bytes, load_samples_manifest  # noqa: E402
 
 
@@ -451,4 +456,453 @@ def validate_blueprint_vs_flp(blueprint: dict, flp_path: pathlib.Path) -> dict:
         "motif_match_pct": motif_match_pct,
         "motif_sequence_present": subseq_found,
         "motif_match": motif_match,
+    }
+
+
+def validate_midi(
+    midi_path: pathlib.Path,
+    reference_midi_sigs: list[dict] | None = None,
+) -> dict:
+    """Validate a role-separated MIDI file directly from its binary contents.
+
+    Checks:
+    - Per-role note counts & register (midi_min..midi_max)
+    - Register separation (sub_bass vs mid_bass vs main_lead)
+    - Single accent anomalies (break single snares, isolated lead_accent hits)
+    - Piano max consecutive same pitch
+    - All Pad chords are 7th chords (>= 4 pitch classes or 7th interval)
+    - Structural identity against reference MIDI signatures
+    """
+    raw = midi_path.read_bytes()
+    parsed = parse_midi_bytes(raw)
+    ppq = int(parsed.get("ppq", 480))
+    num, den = parsed.get("time_signature", [4, 4])
+    beats_per_bar = num * (4.0 / den)
+    ticks_per_bar = max(1, int(round(beats_per_bar * ppq)))
+
+    role_tracks: dict[str, list[dict]] = {}
+    role_stats: dict[str, dict] = {}
+    max_end_tick = 0
+
+    for trk in parsed.get("tracks", []):
+        rname = str(trk.get("name", "")).strip()
+        notes = list(trk.get("notes", []))
+        role_tracks[rname] = notes
+        if not notes:
+            role_stats[rname] = {
+                "note_count": 0,
+                "midi_min": 0,
+                "midi_max": 0,
+                "midi_avg": 0.0,
+                "active_bars": 0,
+            }
+            continue
+        pitches = [int(n["pitch"]) for n in notes]
+        bars_set = {int(n["start_tick"]) // ticks_per_bar for n in notes}
+        for n in notes:
+            max_end_tick = max(max_end_tick, int(n["start_tick"]) + int(n["duration_tick"]))
+        role_stats[rname] = {
+            "note_count": len(notes),
+            "midi_min": min(pitches),
+            "midi_max": max(pitches),
+            "midi_avg": round(sum(pitches) / len(pitches), 1),
+            "active_bars": len(bars_set),
+        }
+
+    total_bars = (max_end_tick + ticks_per_bar - 1) // ticks_per_bar if max_end_tick > 0 else 0
+    fail_reasons: list[str] = []
+
+    # 1. Required roles presence
+    for req_role in ("main_lead", "pad", "arp", "mid_bass", "sub_bass", "kick", "drums"):
+        if role_stats.get(req_role, {}).get("note_count", 0) == 0:
+            fail_reasons.append(f"Missing or empty required MIDI role: {req_role}")
+
+    # 2. Register separation check
+    sub_st = role_stats.get("sub_bass", {})
+    mid_st = role_stats.get("mid_bass", {})
+    lead_st = role_stats.get("main_lead", {})
+    reg_checks: list[str] = []
+    register_ok = True
+    if sub_st.get("note_count", 0) > 0:
+        if sub_st["midi_max"] > 55:
+            register_ok = False
+            reg_checks.append(f"sub_bass max={sub_st['midi_max']} > 55")
+    if lead_st.get("note_count", 0) > 0:
+        if lead_st["midi_min"] < 55:
+            register_ok = False
+            reg_checks.append(f"main_lead min={lead_st['midi_min']} < 55")
+        if sub_st.get("note_count", 0) > 0 and (lead_st["midi_avg"] - sub_st["midi_avg"]) < 12.0:
+            register_ok = False
+            reg_checks.append(
+                f"main_lead/sub_bass separation={lead_st['midi_avg'] - sub_st['midi_avg']:.1f} < 12"
+            )
+    if mid_st.get("note_count", 0) > 0 and sub_st.get("note_count", 0) > 0:
+        if mid_st["midi_avg"] < sub_st["midi_avg"]:
+            register_ok = False
+            reg_checks.append(f"mid_bass avg={mid_st['midi_avg']} < sub_bass avg={sub_st['midi_avg']}")
+    if not register_ok:
+        fail_reasons.append("Register separation failed: " + "; ".join(reg_checks))
+
+    # 3. Single accent check (break single snare + isolated lead_accent)
+    kick_bars: set[int] = set()
+    for n in role_tracks.get("kick", []):
+        kick_bars.add(int(n["start_tick"]) // ticks_per_bar)
+    for n in role_tracks.get("drums", []):
+        if int(n["pitch"]) in (35, 36):  # B1 / C2 kick
+            kick_bars.add(int(n["start_tick"]) // ticks_per_bar)
+
+    snare_by_bar: dict[int, int] = {}
+    for n in role_tracks.get("drums", []):
+        if int(n["pitch"]) in (38, 39, 40):  # D2, D#2, E2 snare/clap
+            b = int(n["start_tick"]) // ticks_per_bar
+            snare_by_bar[b] = snare_by_bar.get(b, 0) + 1
+
+    break_single_snare_count = 0
+    for b, cnt in sorted(snare_by_bar.items()):
+        if b not in kick_bars and 1 <= cnt <= 2:
+            if snare_by_bar.get(b - 1, 0) == 0 and snare_by_bar.get(b + 1, 0) == 0:
+                break_single_snare_count += 1
+
+    accent_notes = role_tracks.get("lead_accent", [])
+    isolated_accent_count = 0
+    if accent_notes:
+        window_ticks = 4 * ppq
+        starts = sorted(int(n["start_tick"]) for n in accent_notes)
+        for i, st in enumerate(starts):
+            has_prev = i > 0 and (st - starts[i - 1]) <= window_ticks
+            has_next = i + 1 < len(starts) and (starts[i + 1] - st) <= window_ticks
+            if not has_prev and not has_next:
+                isolated_accent_count += 1
+    isolated_accent_fail = bool(
+        accent_notes and (len(accent_notes) <= 2 or isolated_accent_count > len(accent_notes) * 0.5)
+    )
+    single_accent_ok = break_single_snare_count == 0 and not isolated_accent_fail
+    if not single_accent_ok:
+        fail_reasons.append(
+            f"Single accent failed: break_single_snare={break_single_snare_count}, "
+            f"isolated_lead_accent={isolated_accent_count}/{len(accent_notes)}"
+        )
+
+    # 4. Piano max consecutive same pitch
+    piano_notes = role_tracks.get("piano", [])
+    max_consec_top = 0
+    max_consec_any = 0
+    if piano_notes:
+        # Group simultaneous chord/accompaniment hits by start_tick (within 1/16 beat)
+        tol = max(1, ppq // 16)
+        groups: list[list[int]] = []
+        sorted_p = sorted(piano_notes, key=lambda n: (int(n["start_tick"]), int(n["pitch"])))
+        cur_t = int(sorted_p[0]["start_tick"])
+        cur_g: list[int] = []
+        for n in sorted_p:
+            if abs(int(n["start_tick"]) - cur_t) <= tol:
+                cur_g.append(int(n["pitch"]))
+            else:
+                groups.append(cur_g)
+                cur_t = int(n["start_tick"])
+                cur_g = [int(n["pitch"])]
+        if cur_g:
+            groups.append(cur_g)
+
+        top_pitches = [max(g) for g in groups]
+        run = 0
+        prev_p = -1
+        for p in top_pitches:
+            run = (run + 1) if p == prev_p else 1
+            prev_p = p
+            max_consec_top = max(max_consec_top, run)
+
+        run_any = 0
+        prev_any = -1
+        for n in sorted_p:
+            p = int(n["pitch"])
+            run_any = (run_any + 1) if p == prev_any else 1
+            prev_any = p
+            max_consec_any = max(max_consec_any, run_any)
+
+    piano_consec_ok = max_consec_top <= 6
+    if not piano_consec_ok:
+        fail_reasons.append(
+            f"Piano consecutive same pitch too high: top={max_consec_top} > 6 (any={max_consec_any})"
+        )
+
+    # 5. All chords 7th check (from pad track)
+    pad_notes = role_tracks.get("pad", [])
+    total_chords = 0
+    seventh_chords = 0
+    non_seventh_chords = 0
+    if pad_notes:
+        tol = max(1, ppq // 8)
+        sorted_pad = sorted(pad_notes, key=lambda n: (int(n["start_tick"]), int(n["pitch"])))
+        c_groups: list[list[int]] = []
+        cur_t = int(sorted_pad[0]["start_tick"])
+        cur_c: list[int] = []
+        for n in sorted_pad:
+            if abs(int(n["start_tick"]) - cur_t) <= tol:
+                cur_c.append(int(n["pitch"]))
+            else:
+                c_groups.append(cur_c)
+                cur_t = int(n["start_tick"])
+                cur_c = [int(n["pitch"])]
+        if cur_c:
+            c_groups.append(cur_c)
+
+        for grp in c_groups:
+            total_chords += 1
+            pcs = {p % 12 for p in grp}
+            # A 7th chord has >= 4 distinct pitch classes (root, 3rd, 5th, 7th)
+            # or contains a minor/major 7th interval (10 or 11 semitones) from its lowest note.
+            lowest_pc = min(grp) % 12
+            has_7th_iv = any(((pc - lowest_pc) % 12) in (10, 11) for pc in pcs)
+            if len(pcs) >= 4 or (len(pcs) >= 3 and has_7th_iv):
+                seventh_chords += 1
+            else:
+                non_seventh_chords += 1
+
+    all_chords_7th_ok = total_chords > 0 and non_seventh_chords == 0
+    if not all_chords_7th_ok:
+        fail_reasons.append(
+            f"All chords 7th failed: {seventh_chords}/{total_chords} chords are 7th (non_7th={non_seventh_chords})"
+        )
+
+    # 6. Structure identity from MIDI
+    midi_sig = {
+        "total_bars": total_bars,
+        "role_note_counts": {r: st["note_count"] for r, st in sorted(role_stats.items())},
+        "role_active_bars": {r: st["active_bars"] for r, st in sorted(role_stats.items())},
+    }
+    structure_identical = False
+    if reference_midi_sigs:
+        for ref in reference_midi_sigs:
+            if (
+                ref.get("total_bars") == midi_sig["total_bars"]
+                and ref.get("role_note_counts") == midi_sig["role_note_counts"]
+                and ref.get("role_active_bars") == midi_sig["role_active_bars"]
+            ):
+                structure_identical = True
+                break
+    if structure_identical:
+        fail_reasons.append("MIDI structure is identical to a previous track in reference_midi_sigs")
+
+    return {
+        "valid": len(fail_reasons) == 0,
+        "fail_reasons": fail_reasons,
+        "ppq": ppq,
+        "bpm": parsed.get("bpm"),
+        "time_signature": parsed.get("time_signature"),
+        "key": (parsed.get("key_signature") or {}).get("key", "unknown"),
+        "total_bars": total_bars,
+        "role_stats": role_stats,
+        "register_separation": {"pass": register_ok, "issues": reg_checks},
+        "single_accent": {
+            "pass": single_accent_ok,
+            "break_single_snare_count": break_single_snare_count,
+            "isolated_lead_accent_count": isolated_accent_count,
+            "lead_accent_total": len(accent_notes),
+        },
+        "piano_consecutive": {
+            "pass": piano_consec_ok,
+            "max_consecutive_top_pitch": max_consec_top,
+            "max_consecutive_any_pitch": max_consec_any,
+        },
+        "chords_7th": {
+            "pass": all_chords_7th_ok,
+            "total_chords": total_chords,
+            "seventh_chords": seventh_chords,
+            "non_seventh_chords": non_seventh_chords,
+        },
+        "structure_identity": {
+            "pass": not structure_identical,
+            "identical": structure_identical,
+            "signature": midi_sig,
+        },
+    }
+
+
+def _extract_flp_notes_by_role(
+    flp_path: pathlib.Path,
+    project_json: dict | None = None,
+) -> tuple[int, dict[str, list[tuple[int, int, int]]]]:
+    """Extract timeline-expanded notes (abs_start_tick, pitch, dur_tick) per role from an FLP binary."""
+    raw = flp_path.read_bytes()
+    _, flp_ppq, events = parse_flp_events(raw)
+
+    # Map rack channel index -> role name
+    ch_name_to_role: dict[str, str] = {}
+    if project_json:
+        for ch in project_json.get("channels", []):
+            cid = str(ch.get("id", ""))
+            cname = str(ch.get("name", ""))
+            rname = resolve_role_track_name(cid, ch)
+            if cname:
+                ch_name_to_role[cname] = rname
+
+    rack_to_role: dict[int, str] = {}
+    cur_ch_idx: int | None = None
+    in_channels = True
+    for eid, val in events:
+        if eid in (65, 99, 236):
+            in_channels = False
+        if not in_channels:
+            break
+        if eid == 64 and len(val) >= 2:
+            cur_ch_idx = struct.unpack_from("<H", val, 0)[0]
+        elif eid == 203 and cur_ch_idx is not None:
+            cname = val.decode("utf-16-le", errors="ignore").rstrip("\x00")
+            if cname in ch_name_to_role:
+                rack_to_role[cur_ch_idx] = ch_name_to_role[cname]
+            else:
+                # Fallback by matching known channel name substrings
+                lower = cname.lower()
+                if "main lead" in lower:
+                    rack_to_role[cur_ch_idx] = "main_lead"
+                elif "sub lead" in lower:
+                    rack_to_role[cur_ch_idx] = "sub_lead"
+                elif "accent" in lower:
+                    rack_to_role[cur_ch_idx] = "lead_accent"
+                elif "pad" in lower:
+                    rack_to_role[cur_ch_idx] = "pad"
+                elif "piano" in lower:
+                    rack_to_role[cur_ch_idx] = "piano"
+                elif "arp" in lower:
+                    rack_to_role[cur_ch_idx] = "arp"
+                elif "mid" in lower and "bass" in lower:
+                    rack_to_role[cur_ch_idx] = "mid_bass"
+                elif "sub" in lower and "bass" in lower:
+                    rack_to_role[cur_ch_idx] = "sub_bass"
+                elif "kick" in lower:
+                    rack_to_role[cur_ch_idx] = "kick"
+                elif "drum" in lower or "909" in lower:
+                    rack_to_role[cur_ch_idx] = "drums"
+
+    # Parse pattern notes per pattern_idx
+    pat_notes: dict[int, list[tuple[int, int, int, int]]] = {}
+    cur_pat_idx: int | None = None
+    for eid, val in events:
+        if eid == 65 and len(val) >= 2:
+            cur_pat_idx = struct.unpack_from("<H", val, 0)[0]
+        elif eid == 224 and cur_pat_idx is not None:
+            plist = pat_notes.setdefault(cur_pat_idx, [])
+            for off in range(0, len(val) - (NOTE_STRUCT.size - 1), NOTE_STRUCT.size):
+                unpacked = NOTE_STRUCT.unpack_from(val, off)
+                pos_tick = int(unpacked[0])
+                rack_ch = int(unpacked[2])
+                dur_tick = int(unpacked[3])
+                key = int(unpacked[4])
+                plist.append((pos_tick, rack_ch, dur_tick, key))
+
+    # Expand playlist clips (EID 233) onto timeline
+    notes_by_role: dict[str, list[tuple[int, int, int]]] = {}
+    for eid, val in events:
+        if eid == 233:
+            for off in range(0, len(val) - 87, 88):
+                pos_ticks, pat_base, item_idx, _ = struct.unpack_from("<IHHI", val, off)
+                if pat_base == 20480:
+                    pat_idx = item_idx - 20480
+                    for n_pos, rack_ch, dur_tick, key in pat_notes.get(pat_idx, []):
+                        rname = rack_to_role.get(rack_ch)
+                        if not rname:
+                            continue
+                        notes_by_role.setdefault(rname, []).append(
+                            (pos_ticks + n_pos, key, dur_tick)
+                        )
+
+    for rname in notes_by_role:
+        notes_by_role[rname].sort()
+    return flp_ppq, notes_by_role
+
+
+def validate_midi_vs_flp(
+    midi_path: pathlib.Path,
+    flp_path: pathlib.Path,
+    project_json: dict | None = None,
+) -> dict:
+    """Compare notes in a role-separated MIDI file against the generated FLP binary per role."""
+    parsed_midi = parse_midi_bytes(midi_path.read_bytes())
+    midi_ppq = int(parsed_midi.get("ppq", 480))
+    flp_ppq, flp_by_role = _extract_flp_notes_by_role(flp_path, project_json=project_json)
+
+    midi_by_role: dict[str, list[tuple[int, int, int]]] = {}
+    for trk in parsed_midi.get("tracks", []):
+        rname = str(trk.get("name", "")).strip()
+        nlist: list[tuple[int, int, int]] = []
+        for n in trk.get("notes", []):
+            st = int(round(int(n["start_tick"]) * flp_ppq / midi_ppq))
+            dur = max(1, int(round(int(n["duration_tick"]) * flp_ppq / midi_ppq)))
+            nlist.append((st, int(n["pitch"]), dur))
+        if nlist:
+            nlist.sort()
+            midi_by_role[rname] = nlist
+
+    all_roles = sorted(set(midi_by_role.keys()) | set(flp_by_role.keys()))
+    per_role: dict[str, dict] = {}
+    total_pitch_diff = 0
+    total_start_diff = 0
+    total_duration_diff = 0
+    total_diff = 0
+
+    for role in all_roles:
+        m_list = list(midi_by_role.get(role, []))
+        f_list = list(flp_by_role.get(role, []))
+
+        # Remove exact matches (multiset)
+        f_counts: dict[tuple[int, int, int], int] = {}
+        for item in f_list:
+            f_counts[item] = f_counts.get(item, 0) + 1
+
+        m_rem: list[tuple[int, int, int]] = []
+        for item in m_list:
+            if f_counts.get(item, 0) > 0:
+                f_counts[item] -= 1
+            else:
+                m_rem.append(item)
+
+        f_rem: list[tuple[int, int, int]] = []
+        for item, cnt in f_counts.items():
+            f_rem.extend([item] * cnt)
+        f_rem.sort()
+
+        pitch_diff = 0
+        start_diff = 0
+        duration_diff = 0
+        paired = min(len(m_rem), len(f_rem))
+        for idx in range(paired):
+            ms, mp, md = m_rem[idx]
+            fs, fp, fd = f_rem[idx]
+            if mp != fp:
+                pitch_diff += 1
+            if ms != fs:
+                start_diff += 1
+            if md != fd:
+                duration_diff += 1
+        unpaired = abs(len(m_rem) - len(f_rem))
+        pitch_diff += unpaired
+        start_diff += unpaired
+        duration_diff += unpaired
+        role_total_diff = len(m_rem) + len(f_rem)
+
+        total_pitch_diff += pitch_diff
+        total_start_diff += start_diff
+        total_duration_diff += duration_diff
+        total_diff += role_total_diff
+
+        per_role[role] = {
+            "midi_notes": len(m_list),
+            "flp_notes": len(f_list),
+            "pitch_diff": pitch_diff,
+            "start_diff": start_diff,
+            "duration_diff": duration_diff,
+            "total_diff": role_total_diff,
+            "pass": role_total_diff == 0,
+        }
+
+    return {
+        "pass": total_diff == 0 and len(all_roles) > 0,
+        "midi_ppq": midi_ppq,
+        "flp_ppq": flp_ppq,
+        "total_pitch_diff": total_pitch_diff,
+        "total_start_diff": total_start_diff,
+        "total_duration_diff": total_duration_diff,
+        "total_diff": total_diff,
+        "roles": per_role,
     }

@@ -10,6 +10,7 @@ import os
 import pathlib
 import random
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -46,14 +47,18 @@ from blueprint import (  # noqa: E402
     generate_blueprint_with_gemini,
     generate_deterministic_blueprint,
 )
-from build_midi import pitch_to_midi  # noqa: E402
+from build_midi import pitch_to_midi, project_to_midi_bytes  # noqa: E402
 from manifest_loader import load_manifest_with_trace as _load_dynamic_manifest_with_trace  # noqa: E402
+from midi_to_flp import convert_midi_to_flp  # noqa: E402
 from review import build_report_md  # noqa: E402
+from sample_guard import load_samples_manifest  # noqa: E402
 from validator import (  # noqa: E402
     compare_structure_diversity,
     compute_structure_signature,
     validate_blueprint_vs_flp,
     validate_flp,
+    validate_midi,
+    validate_midi_vs_flp,
 )
 from vst_router import resolve_batch_vst_routing  # noqa: E402
 
@@ -687,8 +692,8 @@ def _build_pad_patterns(
         if c_sev < c_fifth:
             c_sev += 12
         if sustain_8beat:
-            # Deadline technique: 3 notes, 8-beat sustain
-            voices = (c_root, c_third, c_fifth)
+            # 4-note 7th chord sustain
+            voices = (c_root, c_third, c_fifth, c_sev)
         elif rootless:
             # Trial candidate: rootless inversion (3rd/5th/7th/9th) leaving low root to bass
             c_ninth = _pc_to_midi(deg[(d_idx + 1) % 7], 5)
@@ -880,16 +885,22 @@ def _build_piano_patterns(
         d_idx = prog_degrees[(bar // 2) % len(prog_degrees)]
         b0 = bar * 4.0
         root_m = _pc_to_midi(deg[d_idx], 4)
+        fifth_m = _pc_to_midi(deg[(d_idx + 4) % 7], 4)
+        if fifth_m < root_m:
+            fifth_m += 12
         third_m = _pc_to_midi(deg[(d_idx + 2) % 7], 5)
         step = 1.0 if bar < 8 else 0.5
+        arp_cycle = (root_m, fifth_m, third_m, fifth_m)
         t = 0.0
+        step_idx = 0
         while t < 3.9:
             if bar == 14 and t >= 2.5:
                 break
-            m = root_m if (int(t * 2) % 2 == 0) else third_m
+            m = arp_cycle[step_idx % len(arp_cycle)]
             vel = min(108, 72 + bar * 2)
             bld_notes.append({"pitch": midi_to_pitch(m), "start_beat": round(b0 + t, 3), "duration_beat": round(step * 0.75, 3), "velocity": vel})
             t += step
+            step_idx += 1
 
     pat_brk = {
         "id": "pat_piano_brk",
@@ -2526,7 +2537,11 @@ def run_generator(
             cur_motif = (project_data.get("meta", {}).get("blueprint") or {}).get("motif")
             motif_sim = compute_motif_similarity(cur_motif, recent_motifs[-1] if recent_motifs else None)
             too_similar_motif = bool(motif_sim.get("has_reference") and motif_sim.get("similarity_pct", 0.0) >= 85.0)
-            if not cand_div.get("combo_identical") and not too_similar_motif:
+            if (
+                not cand_div.get("combo_identical")
+                and not cand_div.get("structure_identical")
+                and not too_similar_motif
+            ):
                 break
             reroll_count += 1
         else:
@@ -2556,35 +2571,122 @@ def run_generator(
 
     json_path.write_text(json.dumps(project_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    subprocess.run(
-        [
-            sys.executable,
-            str(BUILD_FLP_PY),
-            "--template",
-            str(TEMPLATE_FLP),
-            "--presets-dir",
-            str(PRESETS_DIR),
-            "--out",
-            str(flp_path),
-            str(json_path),
-        ],
-        check=True,
-    )
+    pipeline_mode = os.environ.get("PIPELINE_MODE", "midi_split").strip().lower()
+    midi_path = work_dir / f"{stem}.mid"
+    midi_validation: dict[str, Any] = {}
+    midi_flp_diff: dict[str, Any] = {}
+    midi_render: dict[str, Any] = {}
+    flp_skipped = False
+
+    if pipeline_mode != "legacy":
+        midi_bytes = project_to_midi_bytes(project_data)
+        midi_path.write_bytes(midi_bytes)
+        ref_midi_sigs = [
+            ref["midi_signature"]
+            for ref in (reference_structures or [])
+            if isinstance(ref, dict) and isinstance(ref.get("midi_signature"), dict)
+        ]
+        midi_validation = validate_midi(midi_path, reference_midi_sigs=ref_midi_sigs)
+
+        # Optional lightweight MIDI preview render (only if fluidsynth/timidity + soundfont available)
+        fs_bin = shutil.which("fluidsynth")
+        tm_bin = shutil.which("timidity")
+        sf2_env = os.environ.get("MIDI_SOUNDFONT_PATH", "").strip()
+        if fs_bin and sf2_env and pathlib.Path(sf2_env).is_file():
+            wav_preview = work_dir / f"{stem}_midi_preview.wav"
+            try:
+                subprocess.run(
+                    [fs_bin, "-ni", sf2_env, str(midi_path), "-F", str(wav_preview), "-r", "44100"],
+                    check=True,
+                    timeout=60,
+                )
+                midi_render = {"status": "rendered", "wav_filename": wav_preview.name}
+            except Exception as exc:
+                midi_render = {"status": "failed", "reason": f"fluidsynth_error: {exc}"}
+        elif tm_bin:
+            wav_preview = work_dir / f"{stem}_midi_preview.wav"
+            try:
+                subprocess.run(
+                    [tm_bin, str(midi_path), "-Ow", "-o", str(wav_preview)],
+                    check=True,
+                    timeout=60,
+                )
+                midi_render = {"status": "rendered", "wav_filename": wav_preview.name}
+            except Exception as exc:
+                midi_render = {"status": "failed", "reason": f"timidity_error: {exc}"}
+        else:
+            midi_render = {
+                "status": "skipped",
+                "reason": "no_midi_renderer (fluidsynth/timidity not installed)",
+            }
+
+        if not midi_validation.get("valid", False):
+            flp_skipped = True
+            if flp_path.exists():
+                flp_path.unlink()
+        else:
+            flp_bytes, _ = convert_midi_to_flp(
+                midi_bytes=midi_bytes,
+                blueprint_project=project_data,
+                template_bytes=TEMPLATE_FLP.read_bytes(),
+                presets_dir=PRESETS_DIR,
+                samples_manifest=load_samples_manifest(),
+            )
+            flp_path.write_bytes(flp_bytes)
+            midi_flp_diff = validate_midi_vs_flp(
+                midi_path=midi_path,
+                flp_path=flp_path,
+                project_json=project_data,
+            )
+    else:
+        subprocess.run(
+            [
+                sys.executable,
+                str(BUILD_FLP_PY),
+                "--template",
+                str(TEMPLATE_FLP),
+                "--presets-dir",
+                str(PRESETS_DIR),
+                "--out",
+                str(flp_path),
+                str(json_path),
+            ],
+            check=True,
+        )
 
     snare_check = detect_and_fix_break_single_snares(project_data, fix=False)
     meta_info = project_data.get("meta", {})
-    flp_val = validate_flp(flp_path)
+    flp_val = validate_flp(flp_path) if (not flp_skipped and flp_path.is_file()) else {
+        "file": flp_path.name,
+        "size_bytes": 0,
+        "valid": False,
+        "errors": ["FLP conversion skipped due to MIDI validation failure"],
+        "warnings": [],
+        "stats": {},
+    }
     structure_sig = compute_structure_signature(project_data, flp_stats=flp_val.get("stats"))
+    if midi_validation.get("structure_identity", {}).get("signature"):
+        structure_sig["midi_signature"] = midi_validation["structure_identity"]["signature"]
     diversity_check = compare_structure_diversity(structure_sig, reference_structures or [])
     is_bp_mode = bool(meta_info.get("is_blueprint_mode", False))
     bp_obj = meta_info.get("blueprint") or {}
-    bp_flp_match = validate_blueprint_vs_flp(bp_obj, flp_path) if (is_bp_mode and bp_obj) else {}
+    bp_flp_match = (
+        validate_blueprint_vs_flp(bp_obj, flp_path)
+        if (is_bp_mode and bp_obj and not flp_skipped and flp_path.is_file())
+        else {}
+    )
     motif_similarity = compute_motif_similarity(
         bp_obj.get("motif") if bp_obj else None,
         recent_motifs[-1] if recent_motifs else None,
     )
     report_meta = {
         "generation_mode": source_mode,
+        "pipeline_mode": pipeline_mode,
+        "midi_filename": midi_path.name if midi_path.is_file() else "",
+        "midi_validation": midi_validation,
+        "midi_flp_diff": midi_flp_diff,
+        "midi_render": midi_render,
+        "flp_skipped": flp_skipped,
         "is_blueprint_mode": is_bp_mode,
         "blueprint": bp_obj,
         "blueprint_flp_match": bp_flp_match,
@@ -2871,6 +2973,10 @@ def main() -> None:
                 exclude_archetypes=batch_archetypes,
                 prev_archetype=prev_archetype,
             )
+            if report_meta.get("flp_skipped") or not flp_path.is_file():
+                dedup_status = "SKIPPED_MIDI_FAIL"
+                dedup_reason = "flp_conversion_skipped_due_to_midi_validation"
+                break
             md5_hex = calc_md5(flp_path)
             if md5_hex not in known_md5s and md5_hex not in batch_md5s:
                 dedup_status = "UNIQUE"
@@ -2917,7 +3023,18 @@ def main() -> None:
         })
 
         project_data = json.loads(json_path.read_text(encoding="utf-8"))
-        validation = validate_flp(flp_path)
+        validation = (
+            validate_flp(flp_path)
+            if (not report_meta.get("flp_skipped") and flp_path.is_file())
+            else {
+                "file": flp_path.name,
+                "size_bytes": 0,
+                "valid": False,
+                "errors": ["FLP conversion skipped due to MIDI validation failure"],
+                "warnings": [],
+                "stats": {},
+            }
+        )
         report_md = build_report_md(
             stem,
             project_data,
@@ -2933,6 +3050,9 @@ def main() -> None:
             "execution_id": execution_id,
             "take_idx": i,
             "flp_md5": md5_hex,
+            "flp_skipped": bool(report_meta.get("flp_skipped")),
+            "midi_valid": bool((report_meta.get("midi_validation") or {}).get("valid", True)),
+            "midi_flp_diff_total": (report_meta.get("midi_flp_diff") or {}).get("total_diff"),
             "manifest_source": report_meta.get("manifest_source", "unknown"),
             "manifest_version": report_meta.get("manifest_version", "unknown"),
             "manifest_commit": report_meta.get("manifest_commit", "unknown"),
@@ -2941,12 +3061,18 @@ def main() -> None:
             "valid": bool(validation.get("valid")),
         }, ensure_ascii=False))
 
+        midi_file = WORK_DIR / f"{stem}.mid"
+        if midi_file.is_file():
+            upload_to_drive(drive_service, drive_folder_id, midi_file, "audio/midi")
+        upload_to_drive(drive_service, drive_folder_id, json_path, "application/json")
+        upload_to_drive(drive_service, drive_folder_id, report_path, "text/markdown")
+
+        if report_meta.get("flp_skipped"):
+            continue
         if not validation["valid"]:
             raise RuntimeError(f"Validation failed for {stem}: {validation['errors']}")
 
-        upload_to_drive(drive_service, drive_folder_id, json_path, "application/json")
         upload_to_drive(drive_service, drive_folder_id, flp_path, "application/octet-stream")
-        upload_to_drive(drive_service, drive_folder_id, report_path, "text/markdown")
 
     print(f"Completed Cloud Run FLP batch: {track_count} tracks generated & uploaded.")
 

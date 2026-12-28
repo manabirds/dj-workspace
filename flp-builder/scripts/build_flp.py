@@ -560,6 +560,15 @@ def build_flp_from_template(
                 raw_notes.append((pos_tick, rack_ch, dur_tick, key, vel, mod_x))
 
         raw_notes.sort(key=lambda item: (item[0], item[1], item[3]))
+        dedup_notes = []
+        seen_note_keys = set()
+        for item in raw_notes:
+            nkey = (item[0], item[1], item[3])  # (pos_tick, rack_ch, key)
+            if nkey in seen_note_keys:
+                continue
+            seen_note_keys.add(nkey)
+            dedup_notes.append(item)
+        raw_notes = dedup_notes
         for pos_tick, rack_ch, dur_tick, key, vel, mod_x in raw_notes:
             notes_blob.extend(
                 NOTE_STRUCT.pack(

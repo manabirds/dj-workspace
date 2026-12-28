@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 
 COPY flp-builder/scripts/build_flp.py /app/flp-builder/scripts/build_flp.py
 COPY flp-builder/scripts/build_midi.py /app/flp-builder/scripts/build_midi.py
+COPY flp-builder/scripts/midi_to_flp.py /app/flp-builder/scripts/midi_to_flp.py
 COPY flp-builder/scripts/sample_guard.py /app/flp-builder/scripts/sample_guard.py
 COPY flp-builder/presets /app/flp-builder/presets
 COPY flp-builder/templates/Template.flp /app/flp-builder/templates/Template.flp

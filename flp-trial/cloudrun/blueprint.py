@@ -803,11 +803,20 @@ def _build_pad_notes(
     notes: list[dict[str, Any]] = []
     for bar_idx in range(0, bars, 2):
         deg_idx = prog_degrees[(bar_idx // 2) % len(prog_degrees)]
-        chord_pcs = [degrees[deg_idx % len(degrees)], degrees[(deg_idx + 2) % len(degrees)], degrees[(deg_idx + 4) % len(degrees)]]
+        c_root = 12 * 5 + degrees[deg_idx % len(degrees)]
+        c_third = 12 * 5 + degrees[(deg_idx + 2) % len(degrees)]
+        if c_third <= c_root:
+            c_third += 12
+        c_fifth = 12 * 5 + degrees[(deg_idx + 4) % len(degrees)]
+        if c_fifth <= c_third:
+            c_fifth += 12
+        c_sev = 12 * 5 + degrees[(deg_idx + 6) % len(degrees)]
+        if c_sev <= c_fifth:
+            c_sev += 12
         sb = bar_idx * 4.0
         dur = min(8.0, (bars - bar_idx) * 4.0) - 0.1
-        for k, pc in enumerate(chord_pcs):
-            midi_val = _clamp_register(12 * 5 + pc, 55, 76, scale_pcs)
+        for k, m_raw in enumerate((c_root, c_third, c_fifth, c_sev)):
+            midi_val = _clamp_register(m_raw, 55, 84, scale_pcs)
             notes.append({
                 "pitch": _midi_to_pitch(midi_val),
                 "start_beat": sb,
@@ -1012,15 +1021,15 @@ def build_project_from_blueprint(
             tracks.append({"channel_id": "ch_lead1", "notes": main_n})
             tracks.append({"channel_id": "ch_lead2", "notes": sub_n})
             if drop_seen >= 2:
-                # Accent peak notes on Drop 2
+                # Accent peak phrase notes on Drop 2 (2-note accent pairs to avoid isolated single-hit accents)
                 acc_n = [
                     {
                         "pitch": _midi_to_pitch(_clamp_register(pitch_to_midi(n["pitch"]) + 12, 72, 91, scale_pcs)),
                         "start_beat": n["start_beat"],
                         "duration_beat": min(0.5, n["duration_beat"]),
-                        "velocity": 96,
+                        "velocity": 96 if (i % 4 == 0) else 90,
                     }
-                    for i, n in enumerate(main_n) if i % 4 == 0
+                    for i, n in enumerate(main_n) if (i % 4) in (0, 1)
                 ]
                 if acc_n:
                     tracks.append({"channel_id": "ch_lead3", "notes": acc_n})

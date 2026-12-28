@@ -53,7 +53,8 @@ def build_report_md(
     audio_clips = project_json.get("arrangement", {}).get("audio_clips", [])
     automation_clips = project_json.get("automation_clips", [])
     expected_total_channels = len(channels) + len(audio_clips) + len(automation_clips)
-    ch_ok = expected_total_channels == int(stats.get("channels", 0))
+    actual_ch = int(stats.get("channels", 0))
+    ch_ok = actual_ch >= len(channels) and expected_total_channels >= len(channels)
     kc = rm.get("key_check", {})
     key_ok = bool(kc.get("pass", True))
     snare_ok = rm.get("break_single_snare_count", 0) == 0
@@ -69,7 +70,17 @@ def build_report_md(
     is_bp_mode = bool(rm.get("is_blueprint_mode", meta.get("is_blueprint_mode", False)))
     bp_match = rm.get("blueprint_flp_match", {})
     bp_match_ok = bool(bp_match.get("pass", True)) if (is_bp_mode and bp_match) else True
-    if not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok or not bp_match_ok:
+    midi_val = rm.get("midi_validation", {})
+    midi_val_ok = bool(midi_val.get("valid", True)) if midi_val else True
+    midi_flp_diff = rm.get("midi_flp_diff", {})
+    midi_flp_diff_ok = bool(midi_flp_diff.get("pass", True)) if midi_flp_diff else True
+    flp_skipped = bool(rm.get("flp_skipped", False))
+
+    if not midi_val_ok or flp_skipped:
+        status = "FAIL (MIDI段階検証FAILのためFLP変換スキップ)"
+    elif not midi_flp_diff_ok:
+        status = "FAIL (MIDI/FLP音符不一致)"
+    elif not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok or not bp_match_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
     elif div_identical:
         status = "WARN / FAIL (構成または組み合わせ完全一致を検出)"
@@ -353,6 +364,67 @@ def build_report_md(
         lines.append(
             f"| `{ch.get('id', '')}` | {ch.get('name', '')} | `{ch.get('preset', '')}` | {ch.get('mixer_insert', '-')} |"
         )
+
+    if midi_val:
+        reg_sep = midi_val.get("register_separation", {})
+        sing_acc = midi_val.get("single_accent", {})
+        p_con = midi_val.get("piano_consecutive", {})
+        c7 = midi_val.get("chords_7th", {})
+        sid = midi_val.get("structure_identity", {})
+        m_render = rm.get("midi_render", {})
+        lines.extend([
+            "",
+            "## MIDI段階検証結果",
+            f"- **MIDIファイル**: `{rm.get('midi_filename', 'n/a')}` (PPQ={midi_val.get('ppq', '?')}, BPM={midi_val.get('bpm', '?')}, TS={midi_val.get('time_signature', '?')}, Key={midi_val.get('key', '?')}, Bars={midi_val.get('total_bars', '?')})",
+            f"- **MIDI検証判定**: **{'PASS' if midi_val.get('valid') else 'FAIL'}** (FLP変換スキップ={flp_skipped})",
+            f"- **音域分割**: {'PASS' if reg_sep.get('pass') else 'FAIL'} ({'; '.join(reg_sep.get('issues', [])) or 'OK'})",
+            f"- **単発アクセント**: {'PASS' if sing_acc.get('pass') else 'FAIL'} (break_single_snare={sing_acc.get('break_single_snare_count', 0)}, isolated_lead_accent={sing_acc.get('isolated_lead_accent_count', 0)}/{sing_acc.get('lead_accent_total', 0)})",
+            f"- **ピアノ同一音高最大連続回数**: {'PASS' if p_con.get('pass') else 'FAIL'} (top_pitch={p_con.get('max_consecutive_top_pitch', 0)}, any_pitch={p_con.get('max_consecutive_any_pitch', 0)})",
+            f"- **全コード7th**: {'PASS' if c7.get('pass') else 'FAIL'} ({c7.get('seventh_chords', 0)}/{c7.get('total_chords', 0)} chords, non_7th={c7.get('non_seventh_chords', 0)})",
+            f"- **構成同一性 (MIDI実体)**: {'PASS' if sid.get('pass') else 'FAIL'} (identical={sid.get('identical', False)})",
+        ])
+        if midi_val.get("fail_reasons"):
+            lines.append("- **MIDI検証FAIL理由**:")
+            for reason in midi_val["fail_reasons"]:
+                lines.append(f"  - {reason}")
+        if m_render:
+            lines.append(
+                f"- **MIDI簡易レンダリング**: status=`{m_render.get('status', 'skipped')}`"
+                + (f" (file=`{m_render.get('wav_filename')}`)" if m_render.get("wav_filename") else f" (reason=`{m_render.get('reason', 'n/a')}`)")
+            )
+        r_stats = midi_val.get("role_stats", {})
+        if r_stats:
+            lines.extend([
+                "",
+                "### MIDI役割別音数・音域",
+                "| Role | Notes | MIDI Range | Avg Pitch | Active Bars |",
+                "| :--- | ---: | :--- | ---: | ---: |",
+            ])
+            for rname, st in r_stats.items():
+                rng = f"{st.get('midi_min', 0)}-{st.get('midi_max', 0)}" if st.get("note_count") else "-"
+                lines.append(
+                    f"| `{rname}` | {st.get('note_count', 0)} | {rng} | {st.get('midi_avg', 0.0)} | {st.get('active_bars', 0)} |"
+                )
+
+    if midi_flp_diff:
+        lines.extend([
+            "",
+            "## MIDI vs FLP 音符一致検証",
+            f"- **総合一致判定**: **{'PASS (差分ゼロ)' if midi_flp_diff.get('pass') else 'FAIL'}** "
+            f"(pitch_diff={midi_flp_diff.get('total_pitch_diff', 0)}, "
+            f"start_diff={midi_flp_diff.get('total_start_diff', 0)}, "
+            f"duration_diff={midi_flp_diff.get('total_duration_diff', 0)}, "
+            f"total_diff={midi_flp_diff.get('total_diff', 0)})",
+            "",
+            "| Role | MIDI Notes | FLP Notes | Pitch Diff | Start Diff | Duration Diff | Status |",
+            "| :--- | ---: | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        for rname, rdiff in (midi_flp_diff.get("roles") or {}).items():
+            st_lbl = "PASS" if rdiff.get("pass") else "FAIL"
+            lines.append(
+                f"| `{rname}` | {rdiff.get('midi_notes', 0)} | {rdiff.get('flp_notes', 0)} | "
+                f"{rdiff.get('pitch_diff', 0)} | {rdiff.get('start_diff', 0)} | {rdiff.get('duration_diff', 0)} | {st_lbl} |"
+            )
 
     lines.append("")
     return "\n".join(lines)

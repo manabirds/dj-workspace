@@ -66,9 +66,14 @@ class StructureBranchingTest(unittest.TestCase):
                 self.assertTrue(mm["arp_ok"])
 
                 sig = rm["structure_signature"]
-                # Verify FLP binary stats match JSON structural signature
-                self.assertEqual(val["stats"]["patterns"], sig["json_patterns_count"])
-                self.assertEqual(val["stats"]["playlist_clips"], sig["json_clips_count"])
+                # Verify FLP binary stats match structural signature (midi_split builds section-sliced patterns from MIDI)
+                if rm.get("pipeline_mode") == "legacy":
+                    self.assertEqual(val["stats"]["patterns"], sig["json_patterns_count"])
+                    self.assertEqual(val["stats"]["playlist_clips"], sig["json_clips_count"])
+                else:
+                    self.assertGreaterEqual(val["stats"]["patterns"], 4)
+                    self.assertTrue(rm["midi_flp_diff"]["pass"])
+                    self.assertEqual(rm["midi_flp_diff"]["total_diff"], 0)
 
                 if idx > 1:
                     div = rm["diversity_check"]
