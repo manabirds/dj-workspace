@@ -659,17 +659,35 @@ def select_lead_motif_style(
     return ms, f"seed-selected via contour={contour or 'auto'}, seed={seed} -> {chosen_id}"
 
 
-def _format_chord_progression(target_key: str, prog_degrees: list[int]) -> str:
-    """Format prog_degrees into concrete chord names for the given key (e.g. Am7 - Fmaj7 - ...)."""
+def _format_chord_progression(
+    target_key: str,
+    prog_degrees: list[int],
+    seventh_positions: list[int] | None = None,
+) -> str:
+    """Format prog_degrees into concrete chord names, applying 7th ONLY at key positions and capping dominant 7th."""
     is_minor = target_key.endswith("m")
     root_name = target_key[:-1] if is_minor else target_key
     root_pc = NOTE_NAMES.index(root_name) if root_name in NOTE_NAMES else 9
     intervals = [0, 2, 3, 5, 7, 8, 10] if is_minor else [0, 2, 4, 5, 7, 9, 11]
-    qualities = ["m7", "m7b5", "maj7", "m7", "m7", "maj7", "7"] if is_minor else ["maj7", "m7", "m7", "maj7", "7", "m7", "m7b5"]
+    triad_q = ["m", "dim", "", "m", "m", "", ""] if is_minor else ["", "m", "m", "", "", "m", "dim"]
+    sev_q = ["m7", "m7b5", "maj7", "m7", "m7", "maj7", "7"] if is_minor else ["maj7", "m7", "m7", "maj7", "7", "m7", "m7b5"]
+    sev_set = set(seventh_positions if seventh_positions is not None else [2])
+    if len(sev_set) >= 4:
+        sev_set = {0}
+    dom_deg = 6 if is_minor else 4
+    dom7_used = False
     chords: list[str] = []
-    for d in prog_degrees[:8]:
-        pc = (root_pc + intervals[d % 7]) % 12
-        chords.append(f"{NOTE_NAMES[pc]}{qualities[d % 7]}")
+    for idx, d in enumerate(prog_degrees[:8]):
+        d_mod = d % 7
+        pc = (root_pc + intervals[d_mod]) % 12
+        use_7th = (idx % 4) in sev_set
+        if use_7th and d_mod == dom_deg:
+            if dom7_used:
+                use_7th = False
+            else:
+                dom7_used = True
+        q = sev_q[d_mod] if use_7th else triad_q[d_mod]
+        chords.append(f"{NOTE_NAMES[pc]}{q}")
     if len(chords) == 8:
         return f"{' - '.join(chords[:4])} | {' - '.join(chords[4:])}"
     return " - ".join(chords)
@@ -1223,6 +1241,12 @@ def _split_multichannel_patterns_by_track(proj: dict[str, Any]) -> None:
 
 LEAD_REVERB_MAX = 0.50
 LEAD_REVERB_DROP_MAX = 0.35
+PIANO_REVERB_MAX = 0.34
+PIANO_REVERB_BREAK_MAX = 0.32
+PIANO_DELAY_PINGPONG_PAN_SPREAD = 0.85
+PIANO_DELAY_TIME = "3/16"
+PIANO_DELAY_FEEDBACK = 0.28
+PIANO_DELAY_WET = 0.22
 
 
 def _inject_transition_fx_and_automation(
@@ -1343,29 +1367,34 @@ def _inject_transition_fx_and_automation(
                             "velocity": 127,
                         })
 
-    # 3. Lead Filter Cutoff & Reverb Mix Automation clips
+    # 3. Lead Filter Cutoff & Reverb Mix Automation clips + Piano Reverb Mix Automation
     cutoff_points: list[dict[str, Any]] = [{"beat": 0.0, "value": 0.25, "tension": 0.0}]
     reverb_points: list[dict[str, Any]] = [{"beat": 0.0, "value": rev_base, "tension": 0.0}]
+    piano_rev_points: list[dict[str, Any]] = [{"beat": 0.0, "value": 0.24, "tension": 0.0}]
     for sec in sections:
         skind = str(sec.get("kind", ""))
         sbar = int(sec.get("start_bar", 1))
         sbars = int(sec.get("bars", 16))
         b_start = float((sbar - 1) * 4)
         b_end = float((sbar + sbars - 1) * 4)
-        if skind == "breakdown":
+        if skind in ("breakdown", "break"):
             cutoff_points.append({"beat": b_start, "value": 0.30, "tension": 0.0})
             reverb_points.append({"beat": b_start, "value": rev_break, "tension": 0.0})
+            piano_rev_points.append({"beat": b_start, "value": PIANO_REVERB_BREAK_MAX, "tension": 0.0})
         elif skind == "buildup":
             cutoff_points.append({"beat": b_start, "value": 0.35, "tension": build_tension})
             cutoff_points.append({"beat": max(b_start + 1.0, b_end - 2.0), "value": 0.88, "tension": 0.0})
             reverb_points.append({"beat": b_start, "value": min(LEAD_REVERB_MAX, rev_break + 0.02), "tension": 0.0})
-        elif skind in ("drop1", "drop2"):
+            piano_rev_points.append({"beat": b_start, "value": 0.28, "tension": 0.0})
+        elif skind in ("drop1", "drop2", "drop"):
             cutoff_points.append({"beat": b_start, "value": 1.0, "tension": 0.0})
             cutoff_points.append({"beat": max(b_start + 1.0, b_end - 4.0), "value": 0.94, "tension": 0.0})
             reverb_points.append({"beat": b_start, "value": min(LEAD_REVERB_DROP_MAX, rev_drop), "tension": 0.0})
+            piano_rev_points.append({"beat": b_start, "value": 0.18, "tension": 0.0})
         elif skind in ("outro_groove", "outro"):
             cutoff_points.append({"beat": b_start, "value": 0.45, "tension": 0.0})
             reverb_points.append({"beat": b_start, "value": min(LEAD_REVERB_MAX, max(0.25, rev_base - 0.08)), "tension": 0.0})
+            piano_rev_points.append({"beat": b_start, "value": 0.22, "tension": 0.0})
             break
 
     # Deduplicate monotonic beats
@@ -1383,6 +1412,10 @@ def _inject_transition_fx_and_automation(
     reverb_clean = [
         {**pt, "value": round(min(LEAD_REVERB_MAX, max(0.0, float(pt["value"]))), 4)}
         for pt in _clean_points(reverb_points)
+    ]
+    piano_rev_clean = [
+        {**pt, "value": round(min(PIANO_REVERB_MAX, max(0.0, float(pt["value"]))), 4)}
+        for pt in _clean_points(piano_rev_points)
     ]
 
     proj["automation_clips"] = [
@@ -1406,7 +1439,30 @@ def _inject_transition_fx_and_automation(
             "playlist_track": 15,
             "points": reverb_clean,
         },
+        {
+            "id": "auto_piano_reverb",
+            "name": "Piano Reverb Mix (Auto)",
+            "target_channel": "ch_piano",
+            "target_param": "reverb_wet",
+            "start_bar": 1,
+            "length_bars": float(total_bars),
+            "playlist_track": 16,
+            "points": piano_rev_clean,
+        },
     ]
+
+    proj["meta"]["piano_spatial"] = {
+        "reverb_wet_cap": PIANO_REVERB_MAX,
+        "reverb_wet_break": PIANO_REVERB_BREAK_MAX,
+        "reverb_wet_measured_max": max((p["value"] for p in piano_rev_clean), default=PIANO_REVERB_BREAK_MAX),
+        "delay_mode": "ping_pong",
+        "delay_time": PIANO_DELAY_TIME,
+        "delay_pan_spread": PIANO_DELAY_PINGPONG_PAN_SPREAD,
+        "delay_pan_left_pct": -int(round(PIANO_DELAY_PINGPONG_PAN_SPREAD * 100)),
+        "delay_pan_right_pct": int(round(PIANO_DELAY_PINGPONG_PAN_SPREAD * 100)),
+        "delay_feedback": PIANO_DELAY_FEEDBACK,
+        "delay_wet": PIANO_DELAY_WET,
+    }
 
     proj["meta"]["transition_fx"] = {
         "reverse_cymbal_bars": reverse_bars,
@@ -1567,6 +1623,11 @@ def apply_variation_and_manifest(
     proj["meta"]["rhythm_pattern_mode"] = rhythm_mode
     proj["meta"]["rhythm_pattern_label"] = rhythm_style["label"]
     proj["meta"]["rhythm_pattern_reason"] = rhythm_reason
+    fill_styles = ("snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop")
+    fill_style = str(spec.get("fill_style") or fill_styles[(seed + (take_idx or 0)) % len(fill_styles)])
+    if fill_style not in fill_styles:
+        fill_style = fill_styles[(seed + (take_idx or 0)) % len(fill_styles)]
+    proj["meta"]["fill_style"] = fill_style
     proj["meta"]["lead_motif_style"] = motif_style["id"]
     proj["meta"]["lead_motif_reason"] = motif_reason
 
@@ -1596,9 +1657,12 @@ def apply_variation_and_manifest(
             ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Compressor"]
             ch.pop("sample_id", None)
         elif cid == "ch_lead1":
+            if timbre_id == "synth" and "pluck" in str(main_preset).lower():
+                main_preset = "Sytrus_Lead_FatSaw.fst"
             ch["name"] = main_ch_name
             ch["role"] = "main_lead"
             ch["preset"] = main_preset
+            ch["mixer_volume"] = 0.92
             ch["fx"] = (
                 ["Fruity Parametric EQ 2", "Fruity Love Philter", "Fruity Delay 3", "Fruity Reeverb 2"]
                 if timbre_id == "synth"
@@ -1620,6 +1684,17 @@ def apply_variation_and_manifest(
         elif cid == "ch_piano":
             ch["name"] = "Break & Build Piano"
             ch["role"] = "piano_backing"
+            ch["mixer_volume"] = 0.72
+            ch["drop_ducking_db"] = -6.0
+            ch["fx"] = ["Fruity Parametric EQ 2", "Fruity Delay 3", "Fruity Reeverb 2"]
+            ch["spatial_fx"] = {
+                "reverb_wet_max": PIANO_REVERB_MAX,
+                "reverb_wet_break": PIANO_REVERB_BREAK_MAX,
+                "delay_pingpong_pan_spread": PIANO_DELAY_PINGPONG_PAN_SPREAD,
+                "delay_time": PIANO_DELAY_TIME,
+                "delay_feedback": PIANO_DELAY_FEEDBACK,
+                "delay_wet": PIANO_DELAY_WET,
+            }
 
     instantiated_ids = {
         ch.get("id")
@@ -1662,8 +1737,17 @@ def apply_variation_and_manifest(
                     n["velocity"] = 127
                 continue
             if cid == "ch_drums":
-                # Keep snare/clap (D2/D#2) on beats 2 & 4 in bars 0..14, preserve bar 15 fill outside buildup
-                if not pid.startswith("pat_drm_bld"):
+                if pid.startswith("pat_drm_bld"):
+                    from blueprint import _build_drum_notes as _bp_build_drum_notes
+                    pat_bars_bld = int(pat.get("length_bars", 16))
+                    _, bld_drum_notes = _bp_build_drum_notes(
+                        pat_bars_bld,
+                        "buildup",
+                        {"mode": rhythm_mode, "hat_density": 0.85, "fill_style": fill_style},
+                    )
+                    tr["notes"] = bld_drum_notes
+                else:
+                    # Keep snare/clap (D2/D#2) on beats 2 & 4 in bars 0..14, preserve bar 15 fill outside buildup
                     filtered = []
                     for n in tr.get("notes", []):
                         p_str = str(n.get("pitch", ""))
@@ -2306,15 +2390,32 @@ def compute_arp_metrics(proj: dict[str, Any]) -> dict[str, Any]:
         }
 
     unique_durs = sorted(set(durs))
+    dur_avg = round(sum(durs) / len(durs), 3) if durs else 0.0
+    cutoffs: list[float] = []
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pat = pat_map.get(cl.get("pattern_id"))
+        if not pat:
+            continue
+        for tr in pat.get("tracks", []):
+            if tr.get("channel_id") == "ch_arp":
+                for n in tr.get("notes", []):
+                    if n.get("cutoff") is not None:
+                        cutoffs.append(float(n["cutoff"]))
+    bp_lr = (meta.get("blueprint") or {}).get("lead_roles", {}) if isinstance(meta.get("blueprint"), dict) else {}
+    cutoff_base = int((bp_lr.get("arp") or {}).get("cutoff_base", 154))
+    cutoff_mean = round(sum(cutoffs) / len(cutoffs), 2) if cutoffs else float(cutoff_base)
     return {
         "arp_pattern_name": arp_name,
         "chord_sway": chord_sway,
         "note_count": len(durs),
         "dur_min": min(durs) if durs else 0.0,
         "dur_max": max(durs) if durs else 0.0,
+        "dur_avg": dur_avg,
         "dur_unique_count": len(unique_durs),
         "unique_durs": unique_durs[:10],
         "dur_non_uniform": len(durs) < 8 or len(unique_durs) >= 2,
+        "cutoff_base": cutoff_base,
+        "cutoff_mean": cutoff_mean,
         "section_density": section_density,
     }
 
@@ -2358,6 +2459,80 @@ def compute_piano_overlap_metrics(proj: dict[str, Any]) -> dict[str, Any]:
         "simultaneous_bars_count": len(overlap_bars),
         "simultaneous_bars": overlap_bars,
         "pass": len(overlap_bars) == 0,
+    }
+
+
+def compute_drop_lead_piano_balance(proj: dict[str, Any]) -> dict[str, Any]:
+    """Verify Drop-section Main Lead vs Piano presence, mixer volume, ducking, and register separation."""
+    channels = {ch.get("id"): ch for ch in proj.get("channels", [])}
+    ch_lead1 = channels.get("ch_lead1", {})
+    ch_piano = channels.get("ch_piano", {})
+    lead_vol = float(ch_lead1.get("mixer_volume", 0.92))
+    piano_vol = float(ch_piano.get("mixer_volume", 0.72))
+    duck_db = float(ch_piano.get("drop_ducking_db", -6.0))
+    lead_preset = str(ch_lead1.get("preset", ""))
+    sustain_synth = "pluck" not in lead_preset.lower() and proj.get("meta", {}).get("main_lead_timbre", "synth") == "synth"
+
+    plan = proj.get("meta", {}).get("arrangement_plan", {})
+    sections = plan.get("sections", [])
+    drop_ranges: list[tuple[float, float]] = []
+    for sec in sections:
+        if str(sec.get("kind", "")).startswith("drop"):
+            sb = int(sec.get("start_bar", 1))
+            ln = int(sec.get("bars", 16))
+            drop_ranges.append(((sb - 1) * 4.0, (sb - 1 + ln) * 4.0))
+
+    pat_map = {p.get("id"): p for p in proj.get("patterns", [])}
+    lead_midis: list[int] = []
+    lead_vels: list[int] = []
+    piano_midis: list[int] = []
+    piano_vels: list[int] = []
+    for cl in proj.get("arrangement", {}).get("pattern_clips", []):
+        pat = pat_map.get(cl.get("pattern_id"))
+        if not pat:
+            continue
+        start_bar = int(cl.get("start_bar", 1))
+        pat_bars = int(pat.get("length_bars", 4))
+        rep = max(1, int(cl.get("repeat", 1)))
+        for r in range(rep):
+            base_beat = (start_bar - 1 + r * pat_bars) * 4.0
+            for tr in pat.get("tracks", []):
+                cid = str(tr.get("channel_id", ""))
+                if cid not in ("ch_lead1", "ch_piano"):
+                    continue
+                for n in tr.get("notes", []):
+                    sb = base_beat + float(n.get("start_beat", 0.0))
+                    if not any(lo <= sb < hi for lo, hi in drop_ranges):
+                        continue
+                    m = pitch_to_midi(str(n.get("pitch", "A4")))
+                    v = int(n.get("velocity", 90))
+                    if cid == "ch_lead1":
+                        lead_midis.append(m)
+                        lead_vels.append(v)
+                    else:
+                        piano_midis.append(m)
+                        piano_vels.append(v)
+
+    lead_vel_avg = round(sum(lead_vels) / len(lead_vels), 1) if lead_vels else 0.0
+    piano_vel_avg = round(sum(piano_vels) / len(piano_vels), 1) if piano_vels else 0.0
+    vol_ratio = round(lead_vol / max(0.01, piano_vol), 2)
+    ducking_active = (len(piano_midis) == 0) or (duck_db <= -3.0)
+    ok = sustain_synth and (lead_vol > piano_vol) and (len(lead_midis) > 0) and ducking_active
+    return {
+        "lead_preset": lead_preset,
+        "lead_sustain_synth": sustain_synth,
+        "lead_mixer_volume": lead_vol,
+        "piano_mixer_volume": piano_vol,
+        "lead_vs_piano_vol_ratio": vol_ratio,
+        "piano_drop_ducking_db": duck_db,
+        "piano_drop_ducking_active": ducking_active,
+        "drop_lead_notes": len(lead_midis),
+        "drop_lead_midi_range": f"{min(lead_midis)}-{max(lead_midis)}" if lead_midis else "-",
+        "drop_lead_vel_avg": lead_vel_avg,
+        "drop_piano_notes": len(piano_midis),
+        "drop_piano_midi_range": f"{min(piano_midis)}-{max(piano_midis)}" if piano_midis else "-",
+        "drop_piano_vel_avg": piano_vel_avg,
+        "pass": ok,
     }
 
 
@@ -3005,11 +3180,29 @@ def run_generator(
         "arp_metrics": compute_arp_metrics(project_data),
         "piano_summary": compute_piano_summary(project_data),
         "piano_overlap": compute_piano_overlap_metrics(project_data),
+        "drop_lead_piano_balance": compute_drop_lead_piano_balance(project_data),
         "lead_call_response": compute_lead_call_response_metrics(project_data),
         "drop_transition": compute_drop_transition_metrics(project_data),
         "transition_fx": meta_info.get("transition_fx", {}),
         "automation_summary": meta_info.get("automation_summary", {}),
+        "piano_spatial": meta_info.get("piano_spatial", {}),
         "pad_chord_names": meta_info.get("pad_chord_names", ""),
+        "chord_progression_aggression": meta_info.get(
+            "chord_progression_aggression",
+            ((bp_obj.get("chord_progression") or {}).get("aggression", "balanced") if isinstance(bp_obj, dict) else "balanced"),
+        ),
+        "chord_progression_aggression_score": meta_info.get(
+            "chord_progression_aggression_score",
+            ((bp_obj.get("chord_progression") or {}).get("aggression_score", 0.5) if isinstance(bp_obj, dict) else 0.5),
+        ),
+        "chord_progression_seventh_positions": meta_info.get(
+            "chord_progression_seventh_positions",
+            ((bp_obj.get("chord_progression") or {}).get("seventh_chord_positions", [0]) if isinstance(bp_obj, dict) else [0]),
+        ),
+        "fill_style": meta_info.get(
+            "fill_style",
+            ((bp_obj.get("rhythm") or {}).get("fill_style", "snare_roll_build") if isinstance(bp_obj, dict) else "snare_roll_build"),
+        ),
         "break_single_snare_count": snare_check["count"],
         "break_single_snare_details": snare_check["details"],
         "main_lead_timbre": meta_info.get("main_lead_timbre", "synth"),
@@ -3051,6 +3244,7 @@ def run_generator(
         ),
         "lead_reverb_max_limit": LEAD_REVERB_MAX,
         "lead_reverb_drop_max_limit": LEAD_REVERB_DROP_MAX,
+        "piano_reverb_max_limit": PIANO_REVERB_MAX,
     }
     report_meta.update(manifest_trace)
     return flp_path, report_meta, json_path

@@ -66,9 +66,14 @@ def test_piano_no_mechanical_repeat_and_arp_redesign(tmp_path: pathlib.Path) -> 
         assert flp_val["valid"], f"FLP invalid: {flp_val['errors']}"
         md = build_report_md(flp_path.stem, proj, flp_val, "blueprint_v1", report_meta)
         assert "ピアノ同一音高最大連続回数" in md
-        assert "Arp型名・設計" in md
+        assert "Arp型名・現行パラメータ" in md
+        assert "Kick 現行パラメータ" in md
         assert "Arpセクション別密度" in md
         assert "ドラム役割別音数" in md
+        assert "ドロップ区間 Lead vs Piano 音域・音量バランス" in md
+        assert "ピアノ空間処理設定" in md
+        assert "ドロップ直前フィルイン型" in md
+        assert "攻め度" in md
         assert "preset=" in md
 
         # MIDI validation also passes
@@ -96,3 +101,47 @@ def test_rhythm_modes_produce_distinct_drum_ratios() -> None:
     assert signatures["classic_16th_drive"][1] > signatures["sparse_anthem_groove"][1]
     # syncopated_tribal_perc has more other_perc than classic_16th_drive
     assert signatures["syncopated_tribal_perc"][2] > signatures["classic_16th_drive"][2]
+
+
+def test_buildup_8bar_fills_and_pad_non_all_7th(tmp_path: Path) -> None:
+    # 1. Verify buildup tail 8-bar fill styles have progressive density + velocity climb + 2-beat silence
+    fill_styles = ("snare_roll_build", "tom_cascade", "clap_stutter", "halfbar_snare_drop")
+    fill_sigs: dict[str, tuple[int, int]] = {}
+    for fs in fill_styles:
+        _, drm = _build_drum_notes(16, "buildup", {"mode": "offbeat_open_ride", "hat_density": 0.85, "fill_style": fs})
+        # Final bar (bar 15, beats 60..64): beats 62..64 must be silent
+        tail_silence = [n for n in drm if 62.0 <= float(n["start_beat"]) < 64.0]
+        assert len(tail_silence) == 0, f"{fs} has notes in final 2 beats: {tail_silence}"
+        # Velocity must increase from bar 8 (start of 8-bar tail) to bar 15
+        bar8_vels = [n["velocity"] for n in drm if 32.0 <= float(n["start_beat"]) < 36.0]
+        bar15_vels = [n["velocity"] for n in drm if 60.0 <= float(n["start_beat"]) < 62.0]
+        assert max(bar15_vels) > max(bar8_vels), f"{fs} velocity did not rise"
+        fill_sigs[fs] = (len(drm), len({n["pitch"] for n in drm}))
+    assert len(set(fill_sigs.values())) >= 3, f"Fill styles not distinct: {fill_sigs}"
+
+    # 2. Verify 3 takes: sustain lead, >=2 fill styles, piano spatial, 0 all-7th pad progressions
+    seen_fills: set[str] = set()
+    for take_idx in (1, 2, 3):
+        seed = 9001 + take_idx * 37
+        flp_path, report_meta, json_path = run_generator(
+            take_idx=take_idx,
+            seed=seed,
+            manifest_data=None,
+            manifest_trace={"manifest_version": "test", "manifest_source": "test"},
+            work_dir=tmp_path,
+            stem_override=f"verify_0140_t{take_idx:02d}",
+        )
+        flp_val = validate_flp(flp_path)
+        assert flp_val["valid"], f"take {take_idx} FLP invalid: {flp_val['errors']}"
+        assert flp_val["stats"]["piano_reverb_pass"], f"take {take_idx} piano reverb exceeded cap"
+        assert report_meta["drop_lead_piano_balance"]["pass"], f"take {take_idx} lead/piano balance failed"
+        assert report_meta["drop_lead_piano_balance"]["lead_sustain_synth"] is True
+        seen_fills.add(str(report_meta["fill_style"]))
+
+        mid_path = flp_path.with_suffix(".mid")
+        if mid_path.is_file():
+            m_val = validate_midi(mid_path)
+            assert m_val["valid"], f"take {take_idx} MIDI invalid: {m_val['fail_reasons']}"
+            assert m_val["chords_7th"]["pass"], f"take {take_idx} all chords 7th detected!"
+
+    assert len(seen_fills) >= 2, f"Expected >=2 fill styles across 3 takes, got {seen_fills}"

@@ -171,13 +171,30 @@ def validate_flp(
             playlist_mixed_tracks.append(row)
 
     lead_reverb_cap = 0.50
-    lead_reverb_clips = [a for a in automation_clip_details if "reverb" in str(a.get("name", "")).lower()]
+    lead_reverb_clips = [
+        a for a in automation_clip_details
+        if "lead" in str(a.get("name", "")).lower() and "reverb" in str(a.get("name", "")).lower()
+    ]
+    if not lead_reverb_clips:
+        lead_reverb_clips = [a for a in automation_clip_details if "reverb" in str(a.get("name", "")).lower()]
     lead_reverb_max_val = (
         max(float(a["max_value"]) for a in lead_reverb_clips if a.get("max_value") is not None)
         if any(a.get("max_value") is not None for a in lead_reverb_clips)
         else None
     )
     lead_reverb_pass = (lead_reverb_max_val is None) or (lead_reverb_max_val <= lead_reverb_cap + 1e-6)
+
+    piano_reverb_cap = 0.34
+    piano_reverb_clips = [
+        a for a in automation_clip_details
+        if "piano" in str(a.get("name", "")).lower() and "reverb" in str(a.get("name", "")).lower()
+    ]
+    piano_reverb_max_val = (
+        max(float(a["max_value"]) for a in piano_reverb_clips if a.get("max_value") is not None)
+        if any(a.get("max_value") is not None for a in piano_reverb_clips)
+        else None
+    )
+    piano_reverb_pass = (piano_reverb_max_val is None) or (piano_reverb_max_val <= piano_reverb_cap + 1e-6)
 
     # Parse Mixer Insert FX plugins (after EID_MIXER_PARAMS=236)
     mixer_fx_by_insert: dict[int, list[str]] = {}
@@ -232,6 +249,9 @@ def validate_flp(
         "lead_reverb_max_value": lead_reverb_max_val,
         "lead_reverb_cap": lead_reverb_cap,
         "lead_reverb_pass": lead_reverb_pass,
+        "piano_reverb_max_value": piano_reverb_max_val,
+        "piano_reverb_cap": piano_reverb_cap,
+        "piano_reverb_pass": piano_reverb_pass,
         "mixer_fx_by_insert": mixer_fx_by_insert,
         "samples_total": sample_audit["total_samples"],
         "samples_missing": sample_audit["missing_count"],

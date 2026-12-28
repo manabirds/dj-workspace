@@ -223,7 +223,7 @@ def build_report_md(
     lines.extend([
         "",
         "## リード役割分離 & 配置検証",
-        f"- **Main Lead 音色選択**: `{rm.get('main_lead_timbre', 'n/a')}` (`{rm.get('main_lead_preset', 'n/a')}`)",
+        f"- **Main Lead 音色選択**: `{rm.get('main_lead_timbre', 'n/a')}` (`{rm.get('main_lead_preset', 'n/a')}`, sustain_synth={bool((rm.get('drop_lead_piano_balance') or {}).get('lead_sustain_synth', 'pluck' not in str(rm.get('main_lead_preset', '')).lower()))})",
         f"- **音色選択理由**: {rm.get('main_lead_timbre_reason', 'n/a')}",
         f"- **リード音域分割なし / フレーズ一貫性**: {'PASS' if lead_consistency_ok else 'FAIL (' + '; '.join(lead_split_issues) + ')'}",
         f"  - `ch_lead1` (**Main Lead / 主旋律・単一チャンネル完結**): {main_cnt} notes, preset=`{c_main.get('preset', '')}`, MIDI `{main_rng}`, role=`{c_main.get('role', 'main_lead')}`",
@@ -232,16 +232,24 @@ def build_report_md(
         f"- **リード+Arp 同時発音最大**: {lrm.get('max_simultaneous_voices', 'n/a')} voices / 同時velocity合計最大: {lrm.get('max_simultaneous_vel_sum', 'n/a')}",
         f"- **ピアノ出現区間**: {piano_sum.get('section_str', 'n/a')} (Outro混入={piano_sum.get('in_outro', 'n/a')})",
         f"- **ピアノ同一音高最大連続回数 (実測/上限<=4)**: {'PASS' if piano_consec_ok else 'FAIL'} (top_pitch={piano_sum.get('max_consecutive_top_pitch', 'n/a')}, any_pitch={piano_sum.get('max_consecutive_any_pitch', 'n/a')})",
-        f"- **Arp型名・設計**: `{arp_m.get('arp_pattern_name', 'n/a')}` (chord_sway={arp_m.get('chord_sway', 'n/a')}, dur={arp_m.get('dur_min', 0)}..{arp_m.get('dur_max', 0)}, unique_durs={arp_m.get('dur_unique_count', 0)}, {'PASS' if arp_dur_ok else 'FAIL'})",
+        f"- **Arp型名・現行パラメータ (未変更・切り分け用)**: `{arp_m.get('arp_pattern_name', 'n/a')}` (chord_sway={arp_m.get('chord_sway', 'n/a')}, dur={arp_m.get('dur_min', 0)}..{arp_m.get('dur_max', 0)} avg={arp_m.get('dur_avg', 0)}, unique_durs={arp_m.get('dur_unique_count', 0)}, cutoff_base={arp_m.get('cutoff_base', m_metrics.get('arp_cutoff_mean', 'n/a'))}/mean={arp_m.get('cutoff_mean', m_metrics.get('arp_cutoff_mean', 'n/a'))}, {'PASS' if arp_dur_ok else 'FAIL'})",
         f"- **Arpセクション別密度 (実測)**: {arp_sec_str}",
         f"- **ブレイク時単発スネア検出**: {snare_cnt}件 ({'PASS' if snare_cnt == 0 else 'FAIL'})",
-        f"- **Kick 音色変更**: {rm.get('kick_change_summary', 'n/a')}",
+        f"- **Kick 現行パラメータ (未変更・切り分け用)**: {rm.get('kick_change_summary', 'n/a')} (notes={rm.get('drum_roles', {}).get('kick', 'n/a')})",
     ])
-    if piano_ov or lead_cr or drop_tr:
+    dlpb = rm.get("drop_lead_piano_balance") or {}
+    if piano_ov or lead_cr or drop_tr or dlpb:
         lines.extend([
             "",
             "## ドロップ演出 & ピアノ分離 & 掛け合い検証",
         ])
+        if dlpb:
+            lines.append(
+                f"- **ドロップ区間 Lead vs Piano 音域・音量バランス**: "
+                f"Lead(vol={dlpb.get('lead_mixer_volume', 'n/a')}, range=`{dlpb.get('drop_lead_midi_range', '-')}`, vel_avg={dlpb.get('drop_lead_vel_avg', 0)}, notes={dlpb.get('drop_lead_notes', 0)}) / "
+                f"Piano(vol={dlpb.get('piano_mixer_volume', 'n/a')}, ducking={dlpb.get('piano_drop_ducking_db', -6.0)}dB, drop_notes={dlpb.get('drop_piano_notes', 0)}) / "
+                f"音量比={dlpb.get('lead_vs_piano_vol_ratio', 'n/a')}x ({'PASS' if dlpb.get('pass') else 'FAIL'})"
+            )
         if piano_ov:
             lines.append(
                 f"- **Main Piano / Break Piano 同時発音区間**: {piano_ov.get('simultaneous_bars_count', 'n/a')}小節 "
@@ -302,11 +310,24 @@ def build_report_md(
     rev_bars = tfx.get("reverse_cymbal_bars", [])
     imp_bars = tfx.get("drop_impact_bars", [])
     dk_bars = tfx.get("drop_kick_bars", [])
+    piano_sp = rm.get("piano_spatial") or meta.get("piano_spatial") or {}
+    piano_rev_flp_max = stats.get("piano_reverb_max_value")
+    piano_rev_cap = rm.get("piano_reverb_max_limit", stats.get("piano_reverb_cap", piano_sp.get("reverb_wet_cap", 0.34)))
+    piano_spatial_str = (
+        f"Reverb Wet上限={piano_rev_cap} (break={piano_sp.get('reverb_wet_break', 0.32)}, "
+        f"実測max={piano_rev_flp_max if piano_rev_flp_max is not None else piano_sp.get('reverb_wet_measured_max', 0.32)}), "
+        f"Ping-Pong Delay={piano_sp.get('delay_time', '3/16')} "
+        f"(左右パン分散={piano_sp.get('delay_pan_left_pct', -85)}%..+{piano_sp.get('delay_pan_right_pct', 85)}%, "
+        f"feedback={piano_sp.get('delay_feedback', 0.28)}, wet={piano_sp.get('delay_wet', 0.22)})"
+    )
+    fill_style_str = rm.get("fill_style") or meta.get("fill_style") or ((meta.get("blueprint") or {}).get("rhythm") or {}).get("fill_style") or "snare_roll_build"
     lines.extend([
         "",
         "## シンセリード FX・Automation & トランジションFX検証",
         f"- **FLP実体 Automationクリップ数**: {stats.get('automation_clips', 0)}件 ({auto_str})",
         f"- **Lead Reverb Mix Automation 上限検証**: {rev_cap_str}",
+        f"- **ピアノ空間処理設定**: {piano_spatial_str}",
+        f"- **ドロップ直前フィルイン型 (Buildup終端8小節)**: `{fill_style_str}` (snare roll音価倍化+vel上昇, 終端2拍空白, リバースシンバル接続={rev_bars or 'none'})",
         f"- **Lead (Insert 1) FLP実体 Mixer FX**: {', '.join(lead_fx_actual) if lead_fx_actual else 'none (JSON定義: ' + ', '.join(next((c.get('fx', []) for c in channels if c.get('id') == 'ch_lead1'), [])) + ')'}",
         f"- **リバースシンバル配置小節**: {rev_bars or 'none'} (`FX Reverse Series.wav`)",
         f"- **ドロップ頭インパクト配置小節**: {imp_bars or 'none'} (`SFX Bass Sweep Drop.wav` + `909 Crash.wav`)",
@@ -407,7 +428,7 @@ def build_report_md(
         f"- **構成プラン**: `{plan_id}` (total={arr_plan.get('total_bars', 'n/a')} bars, drops={arr_plan.get('drop_count', 'n/a')}, reason={rm.get('arrangement_plan_reason', meta.get('arrangement_plan_reason', 'n/a'))})",
         f"- **セクション順序・小節数**: {sec_summary}",
         f"- **区間割り当て**: piano={arr_plan.get('piano_sections', 'n/a')}, pad={arr_plan.get('pad_sections', 'n/a')}, lead={arr_plan.get('lead_sections', 'n/a')}",
-        f"- **コード進行**: `{rm.get('chord_progression_id', meta.get('chord_progression_id', 'n/a'))}` ({rm.get('chord_progression_label', meta.get('chord_progression_label', 'n/a'))}) — {rm.get('chord_progression_reason', meta.get('chord_progression_reason', 'n/a'))}",
+        f"- **コード進行**: `{rm.get('chord_progression_id', meta.get('chord_progression_id', 'n/a'))}` ({rm.get('chord_progression_label', meta.get('chord_progression_label', 'n/a'))}) | **攻め度**: `{rm.get('chord_progression_aggression', 'balanced')}` (score={rm.get('chord_progression_aggression_score', 0.5)}, 7th_pos={rm.get('chord_progression_seventh_positions', [0])}) — {rm.get('chord_progression_reason', meta.get('chord_progression_reason', 'n/a'))}",
         f"- **パッドのコード進行 (実コード列)**: `{rm.get('pad_chord_names', meta.get('pad_chord_names', 'n/a'))}`",
         f"- **リズム型**: `{rm.get('rhythm_pattern_mode', meta.get('rhythm_pattern_mode', 'n/a'))}` ({rm.get('rhythm_pattern_label', meta.get('rhythm_pattern_label', 'n/a'))}) — {rm.get('rhythm_pattern_reason', meta.get('rhythm_pattern_reason', 'n/a'))}",
         f"- **リードモチーフ型**: `{rm.get('lead_motif_style', meta.get('lead_motif_style', 'n/a'))}` — {rm.get('lead_motif_reason', meta.get('lead_motif_reason', 'n/a'))}",

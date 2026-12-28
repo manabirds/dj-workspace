@@ -33,6 +33,7 @@ TEMPLATE_CHANNEL_DEFS: list[dict[str, Any]] = [
         "plugin": "Sytrus",
         "preset": "Sytrus_Lead_FatSaw.fst",
         "mixer_insert": 1,
+        "mixer_volume": 0.92,
         "fx": ["Fruity Parametric EQ 2", "Fruity Love Philter", "Fruity Delay 3", "Fruity Reeverb 2"],
     },
     {
@@ -73,7 +74,18 @@ TEMPLATE_CHANNEL_DEFS: list[dict[str, Any]] = [
         "plugin": "Sytrus",
         "preset": "Sytrus_Piano_Grand.fst",
         "mixer_insert": 5,
-        "fx": ["Fruity Parametric EQ 2"],
+        "mixer_volume": 0.72,
+        "drop_ducking_db": -6.0,
+        "fx": ["Fruity Parametric EQ 2", "Fruity Delay 3", "Fruity Reeverb 2"],
+        "spatial_fx": {
+            "reverb_wet_max": 0.34,
+            "reverb_wet_break": 0.32,
+            "reverb_wet_buildup": 0.28,
+            "delay_pingpong_pan_spread": 0.85,
+            "delay_time": "3/16",
+            "delay_feedback": 0.28,
+            "delay_wet": 0.22,
+        },
     },
     {
         "id": "ch_arp",
@@ -221,16 +233,34 @@ def _clamp_register(midi_num: int, midi_min: int, midi_max: int, scale_pcs: set[
     return max(midi_min, min(midi_max, m))
 
 
-def _format_chord_progression(target_key: str, degrees: list[int]) -> str:
+def _format_chord_progression(
+    target_key: str,
+    degrees: list[int],
+    seventh_positions: list[int] | None = None,
+) -> str:
     root_name = target_key[:-1] if target_key.endswith("m") else target_key
     root_pc = NOTE_NAMES.index(root_name) if root_name in NOTE_NAMES else 9
     is_minor = target_key.endswith("m")
     intervals = [0, 2, 3, 5, 7, 8, 10] if is_minor else [0, 2, 4, 5, 7, 9, 11]
-    qualities = ["m", "dim", "", "m", "m", "", ""] if is_minor else ["", "m", "m", "", "", "m", "dim"]
-    return " - ".join(
-        f"{NOTE_NAMES[(root_pc + intervals[d % 7]) % 12]}{qualities[d % 7]}"
-        for d in degrees
-    )
+    triad_q = ["m", "dim", "", "m", "m", "", ""] if is_minor else ["", "m", "m", "", "", "m", "dim"]
+    sev_q = ["m7", "m7b5", "maj7", "m7", "m7", "maj7", "7"] if is_minor else ["maj7", "m7", "m7", "maj7", "7", "m7", "m7b5"]
+    sev_set = set(seventh_positions or [])
+    if len(sev_set) >= max(1, len(degrees)):
+        sev_set = {0}
+    dom_deg = 6 if is_minor else 4
+    dom7_used = False
+    out: list[str] = []
+    for idx, d in enumerate(degrees):
+        d_mod = d % 7
+        use_7th = (idx % 4) in sev_set
+        if use_7th and d_mod == dom_deg:
+            if dom7_used:
+                use_7th = False
+            else:
+                dom7_used = True
+        q = sev_q[d_mod] if use_7th else triad_q[d_mod]
+        out.append(f"{NOTE_NAMES[(root_pc + intervals[d_mod]) % 12]}{q}")
+    return " - ".join(out)
 
 
 def extract_manifest_rule_summaries(
@@ -468,12 +498,27 @@ def parse_and_validate_blueprint(
         raw_7th = [2]
     sev_pos = sorted({int(x) % 4 for x in raw_7th if isinstance(x, (int, float))})
     if not sev_pos:
-        sev_pos = [2]
-    if len(sev_pos) >= 4:
+        sev_pos = [0]
+    if len(sev_pos) > 2:
         sev_pos = sev_pos[:2]
+    # Restrict dominant 7th (degree 6 in minor, degree 4 in major)
+    is_minor_k = target_key.endswith("m")
+    dom_deg = 6 if is_minor_k else 4
+    filtered_sev: list[int] = []
+    dom_count = 0
+    for pos in sev_pos:
+        if degs[pos % len(degs)] == dom_deg:
+            if agg_level == "conservative" or dom_count >= 1:
+                continue
+            dom_count += 1
+        filtered_sev.append(pos)
+    if not filtered_sev:
+        non_dom = [i for i, d in enumerate(degs) if d != dom_deg]
+        filtered_sev = [non_dom[0]] if non_dom else [0]
+    sev_pos = filtered_sev
     bp["chord_progression"] = {
         "id": str(cp.get("id", "bp_prog")),
-        "label": str(cp.get("label", _format_chord_progression(target_key, degs))),
+        "label": str(cp.get("label", _format_chord_progression(target_key, degs, sev_pos))),
         "degrees": degs,
         "aggression": agg_level,
         "aggression_score": agg_score,
@@ -679,10 +724,12 @@ def _deterministic_batch_pad_progression(
     sections = copy.deepcopy(section_templates[(seed + (seed // 4) + index * 3) % len(section_templates)])
 
     prog_choices = [
-        {"id": "emotional_vi_iii_vii_iv", "label": "vi-III-VII-IV", "degrees": [5, 2, 6, 3], "aggression": "balanced", "aggression_score": 0.55, "seventh_chord_positions": [2]},
-        {"id": "classic_vi_iv_i_v", "label": "vi-IV-I-V", "degrees": [5, 3, 0, 4], "aggression": "conservative", "aggression_score": 0.35, "seventh_chord_positions": [3]},
-        {"id": "euphoric_i_vii_vi_vii", "label": "i-VII-VI-VII", "degrees": [0, 6, 5, 6], "aggression": "adventurous", "aggression_score": 0.78, "seventh_chord_positions": [1, 3]},
-        {"id": "driving_i_iv_vi_v", "label": "i-iv-VI-V", "degrees": [0, 3, 5, 4], "aggression": "balanced", "aggression_score": 0.62, "seventh_chord_positions": [2]},
+        {"id": "classic_vi_iv_i_v", "label": "vi-IV-I-V", "degrees": [5, 3, 0, 4], "aggression": "conservative", "aggression_score": 0.30, "seventh_chord_positions": [1]},
+        {"id": "calm_vi_iv_v_i", "label": "vi-IV-v-i", "degrees": [5, 3, 4, 0], "aggression": "conservative", "aggression_score": 0.32, "seventh_chord_positions": [0]},
+        {"id": "emotional_vi_iii_vii_iv", "label": "vi-III-VII-IV", "degrees": [5, 2, 6, 3], "aggression": "balanced", "aggression_score": 0.50, "seventh_chord_positions": [0]},
+        {"id": "classic_vi_iv_i_v", "label": "vi-IV-I-V", "degrees": [5, 3, 0, 4], "aggression": "conservative", "aggression_score": 0.35, "seventh_chord_positions": [1]},
+        {"id": "driving_i_iv_vi_v", "label": "i-iv-VI-V", "degrees": [0, 3, 5, 4], "aggression": "balanced", "aggression_score": 0.55, "seventh_chord_positions": [2]},
+        {"id": "euphoric_i_vii_vi_vii", "label": "i-VII-VI-VII", "degrees": [0, 6, 5, 6], "aggression": "adventurous", "aggression_score": 0.72, "seventh_chord_positions": [0, 2]},
     ]
     directives = (concept or {}).get("design_directives", {})
     pref_chord = directives.get("chord_progression_id")
@@ -1452,12 +1499,16 @@ def _build_pad_notes(
     degrees: list[int],
     prog_degrees: list[int],
     seventh_positions: list[int] | None = None,
+    is_minor: bool = True,
+    aggression: str = "balanced",
 ) -> list[dict[str, Any]]:
-    """Build open-voiced pad chords; add 7th ONLY at key positions (never all chords 7th)."""
+    """Build open-voiced pad chords; add 7th ONLY at key positions (never all chords 7th, cap dominant 7th)."""
     notes: list[dict[str, Any]] = []
-    sev_set = set(seventh_positions if seventh_positions is not None else [2])
+    sev_set = set(seventh_positions if seventh_positions is not None else [0])
     if len(sev_set) >= len(prog_degrees):
-        sev_set = {2}
+        sev_set = {0}
+    dom_deg = 6 if is_minor else 4
+    dom7_used = False
     for bar_idx in range(0, bars, 2):
         chord_slot = (bar_idx // 2) % len(prog_degrees)
         deg_idx = prog_degrees[chord_slot]
@@ -1469,7 +1520,13 @@ def _build_pad_notes(
         if c_fifth <= c_third:
             c_fifth += 12
         chord_tones = [c_root, c_third, c_fifth]
-        if chord_slot in sev_set:
+        allow_7th = chord_slot in sev_set
+        if allow_7th and (deg_idx % 7) == dom_deg:
+            if aggression == "conservative" or dom7_used:
+                allow_7th = False
+            else:
+                dom7_used = True
+        if allow_7th:
             c_sev = 12 * 5 + degrees[(deg_idx + 6) % len(degrees)]
             if c_sev <= c_fifth:
                 c_sev += 12
@@ -1625,31 +1682,82 @@ def _build_drum_notes(
                     drum_notes.append({"pitch": "C#3", "start_beat": bar_off + beat + 0.5, "duration_beat": 0.22, "velocity": 68})
         elif kind == "buildup":
             fill_style = str(rhythm.get("fill_style", "snare_roll_build"))
-            # Buildup fill pattern selected from multiple fill styles (leave final 2 beats silent for drop breath)
-            if bar_idx < bars - 1:
-                step = 0.5 if bar_idx >= bars // 2 else 1.0
-                t = 0.0
-                while t < 4.0:
-                    pitch_hit = "D2"
-                    if fill_style == "tom_cascade" and bar_idx >= bars - 3:
-                        pitch_hit = "A2" if int(t * 2) % 2 == 0 else "D2"
-                    elif fill_style == "clap_stutter" and bar_idx >= bars - 2:
-                        pitch_hit = "D#2" if int(t * 2) % 2 == 1 else "D2"
-                    drum_notes.append({"pitch": pitch_hit, "start_beat": bar_off + t, "duration_beat": 0.2, "velocity": 85 + min(30, bar_idx * 2)})
-                    t += step
-            else:
+            # Buildup final 8 bars: progressive snare roll note-value halving + velocity rise + 2-beat breath before drop
+            tail_start = max(0, bars - 8)
+            if bar_idx < tail_start:
+                # Early buildup bars: sparse half-bar/quarter pulse
+                for beat in (0.0, 2.0):
+                    drum_notes.append({"pitch": "D2", "start_beat": bar_off + beat, "duration_beat": 0.25, "velocity": 76 + bar_idx * 2})
+                continue
+
+            rel_bar = bar_idx - tail_start  # 0..7 over the final 8 buildup bars
+            if rel_bar < 7:
                 if fill_style == "tom_cascade":
-                    for t, p_hit in ((0.0, "C3"), (0.5, "A2"), (1.0, "F2"), (1.5, "D2")):
-                        drum_notes.append({"pitch": p_hit, "start_beat": bar_off + t, "duration_beat": 0.25, "velocity": 108})
+                    # 1/4 (0..2) -> 1/8 (3..4) -> 1/16 snare+tom cascade (5..6)
+                    if rel_bar < 3:
+                        steps = [0.0, 1.0, 2.0, 3.0]
+                        pitches = ["D2"] * 4
+                    elif rel_bar < 5:
+                        steps = [i * 0.5 for i in range(8)]
+                        pitches = ["D2" if i % 2 == 0 else "A2" for i in range(8)]
+                    else:
+                        steps = [i * 0.25 for i in range(16)]
+                        pitches = [("C3", "A2", "F2", "D2")[i % 4] for i in range(16)]
+                    for idx_s_hit, (t, p_hit) in enumerate(zip(steps, pitches)):
+                        vel = min(124, 78 + rel_bar * 6 + idx_s_hit // 2)
+                        drum_notes.append({"pitch": p_hit, "start_beat": bar_off + t, "duration_beat": 0.18, "velocity": vel})
                 elif fill_style == "clap_stutter":
-                    for t in (0.0, 0.25, 0.5, 1.0, 1.25, 1.5):
-                        drum_notes.append({"pitch": "D#2", "start_beat": bar_off + t, "duration_beat": 0.18, "velocity": 106})
+                    # 1/4 clap (0..1) -> 1/8 snare+clap (2..4) -> syncopated 1/16 stutter (5..6)
+                    if rel_bar < 2:
+                        steps = [0.0, 1.0, 2.0, 3.0]
+                        pitches = ["D#2"] * 4
+                    elif rel_bar < 5:
+                        steps = [i * 0.5 for i in range(8)]
+                        pitches = ["D2" if i % 2 == 0 else "D#2" for i in range(8)]
+                    else:
+                        steps = [0.0, 0.25, 0.75, 1.0, 1.5, 2.0, 2.25, 2.75, 3.0, 3.5]
+                        pitches = ["D#2" if i % 3 == 0 else "D2" for i in range(len(steps))]
+                    for idx_s_hit, (t, p_hit) in enumerate(zip(steps, pitches)):
+                        vel = min(124, 80 + rel_bar * 6 + idx_s_hit)
+                        drum_notes.append({"pitch": p_hit, "start_beat": bar_off + t, "duration_beat": 0.16, "velocity": vel})
                 elif fill_style == "halfbar_snare_drop":
-                    for t in (0.0, 0.5, 1.0, 1.25, 1.5, 1.75):
-                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.18, "velocity": 112})
-                else:
-                    for t in (0.0, 0.5, 1.0, 1.5):
-                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.2, "velocity": 110})
+                    # 1/4 (0..3) -> 1/8 (4..5) -> 1/8+1/16 acceleration (6)
+                    if rel_bar < 4:
+                        steps = [0.0, 1.0, 2.0, 3.0]
+                    elif rel_bar < 6:
+                        steps = [i * 0.5 for i in range(8)]
+                    else:
+                        steps = [0.0, 0.5, 1.0, 1.5, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75]
+                    for idx_s_hit, t in enumerate(steps):
+                        vel = min(125, 78 + rel_bar * 6 + idx_s_hit)
+                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.16, "velocity": vel})
+                else:  # snare_roll_build: classic 1/2 -> 1/4 -> 1/8 -> 1/16 halving + velocity climb
+                    if rel_bar < 2:
+                        steps = [0.0, 2.0]
+                    elif rel_bar < 4:
+                        steps = [0.0, 1.0, 2.0, 3.0]
+                    elif rel_bar < 6:
+                        steps = [i * 0.5 for i in range(8)]
+                    else:
+                        steps = [i * 0.25 for i in range(16)]
+                    for idx_s_hit, t in enumerate(steps):
+                        vel = min(125, 76 + rel_bar * 7 + idx_s_hit // 2)
+                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.16, "velocity": vel})
+            else:
+                # Final buildup bar (rel_bar == 7): crescendo roll in beats 0..2, then 2-beat silence before drop (beats 2..4)
+                if fill_style == "tom_cascade":
+                    for idx_s_hit, (t, p_hit) in enumerate(((0.0, "C3"), (0.25, "C3"), (0.5, "A2"), (0.75, "A2"), (1.0, "F2"), (1.25, "F2"), (1.5, "D2"), (1.75, "D2"))):
+                        drum_notes.append({"pitch": p_hit, "start_beat": bar_off + t, "duration_beat": 0.18, "velocity": min(127, 112 + idx_s_hit * 2)})
+                elif fill_style == "clap_stutter":
+                    for idx_s_hit, t in enumerate((0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75)):
+                        p_hit = "D#2" if idx_s_hit % 2 == 0 else "D2"
+                        drum_notes.append({"pitch": p_hit, "start_beat": bar_off + t, "duration_beat": 0.15, "velocity": min(127, 112 + idx_s_hit * 2)})
+                elif fill_style == "halfbar_snare_drop":
+                    for idx_s_hit, t in enumerate((0.0, 0.25, 0.5, 0.75, 1.0, 1.125, 1.25, 1.375, 1.5, 1.625, 1.75, 1.875)):
+                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.12, "velocity": min(127, 110 + idx_s_hit * 2)})
+                else:  # snare_roll_build
+                    for idx_s_hit, t in enumerate((0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0, 1.125, 1.25, 1.375, 1.5, 1.625, 1.75, 1.875)):
+                        drum_notes.append({"pitch": "D2", "start_beat": bar_off + t, "duration_beat": 0.11, "velocity": min(127, 108 + idx_s_hit)})
 
     return kick_notes, drum_notes
 
@@ -1729,6 +1837,8 @@ def build_project_from_blueprint(
                 degrees,
                 prog_degrees,
                 seventh_positions=prog.get("seventh_chord_positions"),
+                is_minor=target_key.endswith("m"),
+                aggression=str(prog.get("aggression", "balanced")),
             )
             tracks.append({"channel_id": "ch_pad", "notes": pad_n})
 
@@ -1833,11 +1943,15 @@ def build_project_from_blueprint(
             "arrangement_plan_reason": "Generated directly from Gemini/Blueprint sections",
             "chord_progression_id": prog["id"],
             "chord_progression_label": prog["label"],
+            "chord_progression_aggression": prog.get("aggression", "balanced"),
+            "chord_progression_aggression_score": prog.get("aggression_score", 0.5),
+            "chord_progression_seventh_positions": prog.get("seventh_chord_positions", [0]),
             "chord_progression_reason": "Generated directly from Blueprint chord_progression",
-            "pad_chord_names": _format_chord_progression(target_key, prog_degrees),
+            "pad_chord_names": _format_chord_progression(target_key, prog_degrees, prog.get("seventh_chord_positions")),
             "rhythm_pattern_mode": rhythm["mode"],
             "rhythm_pattern_label": f"{rhythm['mode']} ({rhythm['mid_bass_pattern']})",
             "rhythm_pattern_reason": "Generated directly from Blueprint rhythm",
+            "fill_style": rhythm.get("fill_style", "snare_roll_build"),
             "arp_pattern_name": rhythm.get("arp_pattern_name", "rolling_sway_16th"),
             "lead_motif_style": motif["contour"],
             "lead_motif_reason": f"Motif-first ({len(motif['pitches'])} notes: {'-'.join(motif['pitches'][:6])})",
