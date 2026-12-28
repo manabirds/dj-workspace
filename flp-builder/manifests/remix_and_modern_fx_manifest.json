@@ -37,5 +37,11 @@
     "focus_shift_eq_delay_mod_ms_width": {
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_28_1841": {
+    "hard_trance_reverse_bass_pitched_kick": {
+      "evidence_status": "consensus_leaning",
+      "scope": "non_classic_only"
+    }
   }
 }
