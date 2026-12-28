@@ -43,5 +43,15 @@
       "evidence_status": "consensus_leaning",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_28_2340": {
+    "freeform_uk_bigkick_tag": {
+      "evidence_status": "consensus_leaning",
+      "scope": "non_classic_only"
+    },
+    "freeform_finnish_psycore_classification": {
+      "evidence_status": "consensus_leaning",
+      "scope": "non_classic_only"
+    }
   }
 }
