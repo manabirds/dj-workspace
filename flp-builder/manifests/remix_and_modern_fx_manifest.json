@@ -26,5 +26,16 @@
       "evidence_status": "consensus_leaning",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_28_1025": {
+    "progressive_pluck_pad3": {
+      "scope": "non_classic_only"
+    },
+    "tech_break_bass_variants": {
+      "scope": "non_classic_only"
+    },
+    "focus_shift_eq_delay_mod_ms_width": {
+      "scope": "non_classic_only"
+    }
   }
 }

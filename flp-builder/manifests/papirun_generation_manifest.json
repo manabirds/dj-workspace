@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.69.0",
+  "version": "0.70.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1370,5 +1370,10 @@
     "perc_pitch_pan_dotted_delay_polymeter_loop": {
       "evidence_status": "single_claim"
     }
+  },
+  "trial_candidates_2026_12_28_1233": {
+    "narrow_range_sub_below_200hz": {},
+    "three_progression_story_borrowed_V_modulation": {},
+    "arp_attack_decay_lead_3_5khz_separation": {}
   }
 }
