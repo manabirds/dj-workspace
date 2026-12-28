@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.68.0",
+  "version": "0.69.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1357,6 +1357,18 @@
     },
     "perc_pan_band_separation_ride16": {
       "evidence_status": "consensus_leaning"
+    }
+  },
+  "trial_candidates_2026_12_28_0848": {
+    "909_snare_layer_bus_unify": {
+      "evidence_status": "consensus_leaning"
+    },
+    "kick_zero_swing_velocity_variation_8bar": {
+      "evidence_status": "consensus_leaning_principle",
+      "description": "数値は単独主張寄りのため固定しない"
+    },
+    "perc_pitch_pan_dotted_delay_polymeter_loop": {
+      "evidence_status": "single_claim"
     }
   }
 }
