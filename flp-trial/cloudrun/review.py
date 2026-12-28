@@ -75,11 +75,18 @@ def build_report_md(
     midi_flp_diff = rm.get("midi_flp_diff", {})
     midi_flp_diff_ok = bool(midi_flp_diff.get("pass", True)) if midi_flp_diff else True
     flp_skipped = bool(rm.get("flp_skipped", False))
+    playlist_mixed_tracks = stats.get("playlist_mixed_tracks", [])
+    playlist_track_ok = len(playlist_mixed_tracks) == 0
+    lead_reverb_ok = bool(stats.get("lead_reverb_pass", True))
 
     if not midi_val_ok or flp_skipped:
         status = "FAIL (MIDI段階検証FAILのためFLP変換スキップ)"
     elif not midi_flp_diff_ok:
         status = "FAIL (MIDI/FLP音符不一致)"
+    elif not playlist_track_ok:
+        status = "FAIL (Playlist同一Track音色混在を検出)"
+    elif not lead_reverb_ok:
+        status = "FAIL (Lead Reverb Mix上限超過)"
     elif not bpm_ok or not ch_ok or not key_ok or not snare_ok or not piano_ok or not piano_ov_ok or not lead_cr_ok or not drop_tr_ok or not bp_match_ok:
         status = "FAIL (meta/FLP不一致または品質基準違反)"
     elif div_identical:
@@ -247,6 +254,14 @@ def build_report_md(
         if auto_details
         else "none"
     )
+    rev_max_val = stats.get("lead_reverb_max_value")
+    rev_cap = rm.get("lead_reverb_max_limit", stats.get("lead_reverb_cap", 0.50))
+    rev_drop_cap = rm.get("lead_reverb_drop_max_limit", 0.35)
+    rev_cap_str = (
+        f"実測 max={rev_max_val} (設定上限={rev_cap}, ドロップ上限={rev_drop_cap}, {'PASS' if lead_reverb_ok else 'FAIL'})"
+        if rev_max_val is not None
+        else f"n/a (設定上限={rev_cap}, ドロップ上限={rev_drop_cap})"
+    )
     mixer_fx_map = stats.get("mixer_fx_by_insert", {})
     lead_fx_actual = mixer_fx_map.get(1) or mixer_fx_map.get("1") or []
     tfx = rm.get("transition_fx") or meta.get("transition_fx") or {}
@@ -257,12 +272,40 @@ def build_report_md(
         "",
         "## シンセリード FX・Automation & トランジションFX検証",
         f"- **FLP実体 Automationクリップ数**: {stats.get('automation_clips', 0)}件 ({auto_str})",
+        f"- **Lead Reverb Mix Automation 上限検証**: {rev_cap_str}",
         f"- **Lead (Insert 1) FLP実体 Mixer FX**: {', '.join(lead_fx_actual) if lead_fx_actual else 'none (JSON定義: ' + ', '.join(next((c.get('fx', []) for c in channels if c.get('id') == 'ch_lead1'), [])) + ')'}",
         f"- **リバースシンバル配置小節**: {rev_bars or 'none'} (`FX Reverse Series.wav`)",
         f"- **ドロップ頭インパクト配置小節**: {imp_bars or 'none'} (`SFX Bass Sweep Drop.wav` + `909 Crash.wav`)",
         f"- **ドロップ頭キック重ね (Drop Kick)**: {dk_bars or 'none'} (`C2` @ beat 0.0 + `ch_kick_dsp`)",
         f"- **トランジションFX素材欠落検証**: {sample_str}",
     ])
+
+    pl_track_map = stats.get("playlist_track_map", [])
+    ch_name_to_meta = {str(c.get("name", "")): c for c in channels}
+    lines.extend([
+        "",
+        "## Playlist Track 役割・チャンネル対応表 (FLP実体検証)",
+        f"- **同一Track音色混在**: {len(playlist_mixed_tracks)}件 ({'PASS' if playlist_track_ok else 'FAIL'})",
+    ])
+    if pl_track_map:
+        lines.extend([
+            "",
+            "| Playlist Track | Channel Name | Channel ID / Role | Clip Kind | Clips |",
+            "| ---: | :--- | :--- | :--- | ---: |",
+        ])
+        for row in pl_track_map:
+            cnames = ", ".join(row.get("channel_names", [])) or "-"
+            first_cname = (row.get("channel_names") or [""])[0]
+            ch_meta = ch_name_to_meta.get(first_cname, {})
+            cid_role = (
+                f"`{ch_meta.get('id', '-')}` / {ch_meta.get('role', '-')}"
+                if ch_meta
+                else ("automation" if "automation" in row.get("clip_kinds", []) else "audio_fx")
+            )
+            ckinds = ", ".join(row.get("clip_kinds", []))
+            lines.append(
+                f"| Track {row['playlist_track']} | {cnames} | {cid_role} | {ckinds} | {row['clip_count']} |"
+            )
 
     vst_routing = rm.get("vst_routing") or meta.get("vst_routing") or {}
     if vst_routing:

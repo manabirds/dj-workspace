@@ -36,9 +36,9 @@ ARRANGEMENT_ARCHETYPES: dict[str, dict[str, Any]] = {
         "main_lead_label": "Main Lead (Fat Saw)",
         "fx_profile": {
             "cutoff_curve": "exponential_late",
-            "reverb_base": 0.45,
-            "reverb_break": 0.65,
-            "reverb_drop": 0.42,
+            "reverb_base": 0.36,
+            "reverb_break": 0.48,
+            "reverb_drop": 0.32,
             "reverse_bars_before_drop": 2,
         },
         "trial_overrides": {
@@ -75,9 +75,9 @@ ARRANGEMENT_ARCHETYPES: dict[str, dict[str, Any]] = {
         "main_lead_label": "Main Lead (Fat Saw)",
         "fx_profile": {
             "cutoff_curve": "smooth_build_rise",
-            "reverb_base": 0.50,
-            "reverb_break": 0.72,
-            "reverb_drop": 0.45,
+            "reverb_base": 0.38,
+            "reverb_break": 0.50,
+            "reverb_drop": 0.34,
             "reverse_bars_before_drop": 2,
         },
         "trial_overrides": {
@@ -114,9 +114,9 @@ ARRANGEMENT_ARCHETYPES: dict[str, dict[str, Any]] = {
         "main_lead_label": "Main Lead (Trance Lead)",
         "fx_profile": {
             "cutoff_curve": "tight_gate_snap",
-            "reverb_base": 0.40,
-            "reverb_break": 0.60,
-            "reverb_drop": 0.38,
+            "reverb_base": 0.34,
+            "reverb_break": 0.46,
+            "reverb_drop": 0.30,
             "reverse_bars_before_drop": 2,
         },
         "trial_overrides": {
@@ -153,9 +153,9 @@ ARRANGEMENT_ARCHETYPES: dict[str, dict[str, Any]] = {
         "main_lead_label": "Main Lead (Hypersaw)",
         "fx_profile": {
             "cutoff_curve": "patient_long_sweep",
-            "reverb_base": 0.48,
-            "reverb_break": 0.70,
-            "reverb_drop": 0.44,
+            "reverb_base": 0.38,
+            "reverb_break": 0.48,
+            "reverb_drop": 0.33,
             "reverse_bars_before_drop": 2,
         },
         "trial_overrides": {
@@ -192,9 +192,9 @@ ARRANGEMENT_ARCHETYPES: dict[str, dict[str, Any]] = {
         "main_lead_label": "Main Lead (Classic Pluck)",
         "fx_profile": {
             "cutoff_curve": "exponential_late",
-            "reverb_base": 0.46,
-            "reverb_break": 0.68,
-            "reverb_drop": 0.40,
+            "reverb_base": 0.36,
+            "reverb_break": 0.48,
+            "reverb_drop": 0.32,
             "reverse_bars_before_drop": 2,
         },
         "trial_overrides": {

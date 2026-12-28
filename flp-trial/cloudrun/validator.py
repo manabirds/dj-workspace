@@ -8,7 +8,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "flp-builder" / "scripts"))
 
-from build_flp import NOTE_STRUCT, parse_flp_events  # noqa: E402
+from build_flp import NOTE_STRUCT, PLAYLIST_ITEM_STRUCT, parse_flp_events  # noqa: E402
 from build_midi import (  # noqa: E402
     CHANNEL_TO_ROLE_NAME,
     parse_midi_bytes,
@@ -18,7 +18,11 @@ from build_midi import (  # noqa: E402
 from sample_guard import audit_and_remediate_flp_bytes, load_samples_manifest  # noqa: E402
 
 
-def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -> dict:
+def validate_flp(
+    flp_path: pathlib.Path,
+    samples_manifest: dict | None = None,
+    check_playlist_tracks: bool = True,
+) -> dict:
     """Validate an FLP binary file for structural integrity and required events."""
     raw = flp_path.read_bytes()
     result = {
@@ -78,8 +82,11 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         if eid == 203
     ]
 
-    # Parse Automation Clip channels (ChanType=5, EID 234) directly from FLP binary
+    # Parse Automation Clip channels (ChanType=5, EID 234) & channel index map directly from FLP binary
     automation_clip_details: list[dict] = []
+    ch_idx_to_name: dict[int, str] = {}
+    ch_idx_to_type: dict[int, int] = {}
+    cur_ch_idx = -1
     cur_ch_name = ""
     cur_ch_type = None
     in_channels_section = True
@@ -88,12 +95,17 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
             in_channels_section = False
         if in_channels_section:
             if eid == 64:
+                cur_ch_idx = struct.unpack_from("<H", val, 0)[0] if len(val) >= 2 else cur_ch_idx + 1
                 cur_ch_name = ""
                 cur_ch_type = None
             elif eid == 21 and len(val) >= 1:
                 cur_ch_type = val[0]
+                if cur_ch_idx >= 0:
+                    ch_idx_to_type[cur_ch_idx] = int(cur_ch_type)
             elif eid == 203:
                 cur_ch_name = val.decode("utf-16-le", errors="ignore").rstrip("\x00")
+                if cur_ch_idx >= 0:
+                    ch_idx_to_name[cur_ch_idx] = cur_ch_name
             elif eid == 234 and len(val) >= 21:
                 num_pts = struct.unpack_from("<I", val, 17)[0]
                 pts_vals: list[float] = []
@@ -109,6 +121,63 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
                     "min_value": min(pts_vals) if pts_vals else None,
                     "max_value": max(pts_vals) if pts_vals else None,
                 })
+
+    # Parse pattern -> used rack channels (EID 65 + EID 224) and Playlist Track -> channels (EID 233)
+    pat_used_channels: dict[int, set[int]] = {}
+    cur_p_idx: int | None = None
+    for eid, val in events:
+        if eid == 65 and len(val) >= 2:
+            cur_p_idx = struct.unpack_from("<H", val, 0)[0]
+        elif eid == 224 and cur_p_idx is not None:
+            used_set = pat_used_channels.setdefault(cur_p_idx, set())
+            for off in range(0, len(val) - (NOTE_STRUCT.size - 1), NOTE_STRUCT.size):
+                rack_ch = int(NOTE_STRUCT.unpack_from(val, off)[2])
+                used_set.add(rack_ch)
+
+    playlist_track_acc: dict[int, dict] = {}
+    for v in playlist_events:
+        for off in range(0, len(v) - (PLAYLIST_ITEM_STRUCT.size - 1), PLAYLIST_ITEM_STRUCT.size):
+            _, pat_base, item_idx, _, track_rvidx = struct.unpack_from("<IHHIH", v, off)
+            pl_track = 500 - int(track_rvidx)
+            entry = playlist_track_acc.setdefault(
+                pl_track,
+                {"ch_indices": set(), "clip_count": 0, "clip_kinds": set()},
+            )
+            entry["clip_count"] += 1
+            if pat_base == 20480:
+                pat_idx = item_idx - 20480
+                entry["clip_kinds"].add("pattern")
+                entry["ch_indices"].update(pat_used_channels.get(pat_idx, set()))
+            else:
+                ch_type = ch_idx_to_type.get(item_idx)
+                entry["clip_kinds"].add("automation" if ch_type == 5 else "audio")
+                entry["ch_indices"].add(int(item_idx))
+
+    playlist_track_map: list[dict] = []
+    playlist_mixed_tracks: list[dict] = []
+    for pl_track in sorted(playlist_track_acc.keys()):
+        acc = playlist_track_acc[pl_track]
+        ch_idxs = sorted(acc["ch_indices"])
+        ch_names = sorted({ch_idx_to_name.get(ci, f"ch#{ci}") for ci in ch_idxs})
+        row = {
+            "playlist_track": pl_track,
+            "channel_indices": ch_idxs,
+            "channel_names": ch_names,
+            "clip_count": acc["clip_count"],
+            "clip_kinds": sorted(acc["clip_kinds"]),
+        }
+        playlist_track_map.append(row)
+        if len(ch_names) > 1:
+            playlist_mixed_tracks.append(row)
+
+    lead_reverb_cap = 0.50
+    lead_reverb_clips = [a for a in automation_clip_details if "reverb" in str(a.get("name", "")).lower()]
+    lead_reverb_max_val = (
+        max(float(a["max_value"]) for a in lead_reverb_clips if a.get("max_value") is not None)
+        if any(a.get("max_value") is not None for a in lead_reverb_clips)
+        else None
+    )
+    lead_reverb_pass = (lead_reverb_max_val is None) or (lead_reverb_max_val <= lead_reverb_cap + 1e-6)
 
     # Parse Mixer Insert FX plugins (after EID_MIXER_PARAMS=236)
     mixer_fx_by_insert: dict[int, list[str]] = {}
@@ -158,6 +227,11 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         "total_events": len(events),
         "automation_clips": len(automation_clip_details),
         "automation_clip_details": automation_clip_details,
+        "playlist_track_map": playlist_track_map,
+        "playlist_mixed_tracks": playlist_mixed_tracks,
+        "lead_reverb_max_value": lead_reverb_max_val,
+        "lead_reverb_cap": lead_reverb_cap,
+        "lead_reverb_pass": lead_reverb_pass,
         "mixer_fx_by_insert": mixer_fx_by_insert,
         "samples_total": sample_audit["total_samples"],
         "samples_missing": sample_audit["missing_count"],
@@ -193,6 +267,17 @@ def validate_flp(flp_path: pathlib.Path, samples_manifest: dict | None = None) -
         missing_paths = [m["raw_path"] for m in sample_audit["missing"]]
         result["errors"].append(
             f"Missing sample references ({sample_audit['missing_count']}): {missing_paths}"
+        )
+    if check_playlist_tracks and playlist_mixed_tracks:
+        mixed_desc = ", ".join(
+            f"Track {r['playlist_track']}={r['channel_names']}" for r in playlist_mixed_tracks
+        )
+        result["errors"].append(
+            f"Mixed timbres/roles on Playlist Track(s): {mixed_desc}"
+        )
+    if not lead_reverb_pass:
+        result["errors"].append(
+            f"Lead Reverb Mix Automation max_value={lead_reverb_max_val} exceeds cap {lead_reverb_cap}"
         )
 
     result["valid"] = len(result["errors"]) == 0

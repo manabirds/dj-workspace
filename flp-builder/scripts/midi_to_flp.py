@@ -22,6 +22,24 @@ from build_midi import (
     resolve_role_track_name,
 )
 
+PLAYLIST_TRACK_BY_CHANNEL: dict[str, int] = {
+    "ch_kick_dsp": 1,
+    "ch_drums": 2,
+    "ch_sub_bass": 3,
+    "ch_mid_bass": 4,
+    "ch_pad": 5,
+    "ch_piano": 6,
+    "ch_arp": 7,
+    "ch_lead1": 8,
+    "ch_lead2": 9,
+    "ch_lead3": 10,
+}
+
+
+def resolve_playlist_track(channel_id: str, fallback_idx: int = 16) -> int:
+    """Return the dedicated 1-based Playlist Track for a channel ID (1 track = 1 role/timbre)."""
+    return PLAYLIST_TRACK_BY_CHANNEL.get(channel_id, fallback_idx)
+
 
 def _build_role_to_channel_map(channels: list[dict[str, Any]]) -> dict[str, str]:
     """Map canonical role track names to channel IDs defined in the Blueprint JSON."""
@@ -133,10 +151,9 @@ def build_project_from_midi_and_blueprint(
         sec_bars = int(sec["length_bars"])
         sec_start_beat = (sec_start_bar - 1) * beats_per_bar
         sec_end_beat = sec_start_beat + sec_bars * beats_per_bar
-        pat_id = f"pat_midi_{idx_s + 1:02d}_{sec.get('kind', 'sec')}"
+        kind = sec.get("kind", "sec")
 
-        pat_tracks: list[dict[str, Any]] = []
-        for ch in channels:
+        for ch_idx_order, ch in enumerate(channels):
             cid = str(ch.get("id", ""))
             nlist = notes_by_cid.get(cid)
             if not nlist:
@@ -152,27 +169,25 @@ def build_project_from_midi_and_blueprint(
                     rel_note["start_beat"] = max(0.0, note["start_beat"] - sec_start_beat)
                     sec_notes.append(rel_note)
             if sec_notes:
-                pat_tracks.append({"channel_id": cid, "notes": sec_notes})
+                pl_track = resolve_playlist_track(cid, fallback_idx=16 + ch_idx_order)
+                pat_id = f"pat_midi_{idx_s + 1:02d}_{kind}_{cid}"
+                patterns.append({
+                    "id": pat_id,
+                    "name": f"MIDI {sec['name']} [{cid}]",
+                    "length_bars": sec_bars,
+                    "tracks": [{"channel_id": cid, "notes": sec_notes}],
+                })
+                pattern_clips.append({
+                    "pattern_id": pat_id,
+                    "playlist_track": pl_track,
+                    "start_bar": sec_start_bar,
+                    "repeat": 1,
+                })
 
-        patterns.append({
-            "id": pat_id,
-            "name": f"MIDI {sec['name']}",
-            "length_bars": sec_bars,
-            "tracks": pat_tracks,
-        })
-        pattern_clips.append({
-            "pattern_id": pat_id,
-            "start_bar": sec_start_bar,
-            "repeat": 1,
-            "track_index": 0,
-        })
-
-    # Safety net: if any MIDI notes fell outside defined sections, place them in a tail pattern
-    tail_tracks: list[dict[str, Any]] = []
+    # Safety net: if any MIDI notes fell outside defined sections, place them in per-channel tail patterns
     min_tail_bar = (sections[-1]["start_bar"] + sections[-1]["length_bars"]) if sections else 1
     min_tail_beat = (min_tail_bar - 1) * beats_per_bar
-    max_tail_beat = min_tail_beat
-    for ch in channels:
+    for ch_idx_order, ch in enumerate(channels):
         cid = str(ch.get("id", ""))
         nlist = notes_by_cid.get(cid)
         if not nlist:
@@ -180,29 +195,28 @@ def build_project_from_midi_and_blueprint(
         flags = assigned_flags[cid]
         rem = [n for i, n in enumerate(nlist) if not flags[i]]
         if rem:
-            for r in rem:
-                max_tail_beat = max(max_tail_beat, r["start_beat"] + r["duration_beat"])
-            tail_tracks.append({
-                "channel_id": cid,
-                "notes": [
-                    {**r, "start_beat": max(0.0, r["start_beat"] - min_tail_beat)}
-                    for r in rem
-                ],
+            max_tail_beat = max(r["start_beat"] + r["duration_beat"] for r in rem)
+            tail_bars = max(1, int(((max_tail_beat - min_tail_beat) + beats_per_bar - 1e-6) // beats_per_bar) + 1)
+            pl_track = resolve_playlist_track(cid, fallback_idx=16 + ch_idx_order)
+            tail_pat_id = f"pat_midi_tail_{cid}"
+            patterns.append({
+                "id": tail_pat_id,
+                "name": f"MIDI Tail [{cid}]",
+                "length_bars": tail_bars,
+                "tracks": [{
+                    "channel_id": cid,
+                    "notes": [
+                        {**r, "start_beat": max(0.0, r["start_beat"] - min_tail_beat)}
+                        for r in rem
+                    ],
+                }],
             })
-    if tail_tracks:
-        tail_bars = max(1, int(((max_tail_beat - min_tail_beat) + beats_per_bar - 1e-6) // beats_per_bar) + 1)
-        patterns.append({
-            "id": "pat_midi_tail",
-            "name": "MIDI Tail",
-            "length_bars": tail_bars,
-            "tracks": tail_tracks,
-        })
-        pattern_clips.append({
-            "pattern_id": "pat_midi_tail",
-            "start_bar": min_tail_bar,
-            "repeat": 1,
-            "track_index": 0,
-        })
+            pattern_clips.append({
+                "pattern_id": tail_pat_id,
+                "playlist_track": pl_track,
+                "start_bar": min_tail_bar,
+                "repeat": 1,
+            })
 
     proj["patterns"] = patterns
     arr["pattern_clips"] = pattern_clips

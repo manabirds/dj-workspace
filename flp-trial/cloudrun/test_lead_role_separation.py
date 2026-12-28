@@ -165,6 +165,46 @@ class LeadRoleAndArrangementTest(unittest.TestCase):
         cr = main.compute_lead_call_response_metrics(proj)
         self.assertTrue(cr["sub_pass"], cr)
 
+    def test_playlist_track_separation_and_reverb_cap(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            flp_path, report_meta, json_path = main.run_generator(
+                take_idx=3,
+                seed=2026122903,
+                manifest_data=self.manifest_data,
+                manifest_trace=self.manifest_trace,
+                work_dir=pathlib.Path(td),
+                stem_override="test_track_sep_t03",
+            )
+            proj = json.loads(json_path.read_text(encoding="utf-8"))
+            val = validate_flp(flp_path)
+            self.assertTrue(val["valid"], val.get("errors"))
+            self.assertEqual(val["stats"]["playlist_mixed_tracks"], [])
+            self.assertGreaterEqual(len(val["stats"]["playlist_track_map"]), 8)
+            for row in val["stats"]["playlist_track_map"]:
+                self.assertLessEqual(len(row["channel_names"]), 1, f"Mixed track: {row}")
+
+            rev_max = val["stats"]["lead_reverb_max_value"]
+            self.assertIsNotNone(rev_max)
+            self.assertLessEqual(rev_max, 0.50)
+            self.assertTrue(val["stats"]["lead_reverb_pass"])
+
+            md = build_report_md("test_track_sep_t03", proj, val, report_meta["generation_mode"], report_meta=report_meta)
+            self.assertIn("Playlist Track 役割・チャンネル対応表", md)
+            self.assertIn("同一Track音色混在**: 0件 (PASS)", md)
+            self.assertIn("Lead Reverb Mix Automation 上限検証", md)
+            self.assertIn("設定上限=0.5", md)
+
+            # Negative check: clamping in _inject_transition_fx_and_automation
+            test_proj = json.loads(json.dumps(proj))
+            plan = test_proj["meta"]["arrangement_plan"]
+            main._inject_transition_fx_and_automation(
+                test_proj,
+                plan,
+                fx_profile={"reverb_base": 0.90, "reverb_break": 0.95, "reverb_drop": 0.85},
+            )
+            rev_clip = next(a for a in test_proj["automation_clips"] if a["id"] == "auto_lead_reverb")
+            self.assertLessEqual(max(p["value"] for p in rev_clip["points"]), main.LEAD_REVERB_MAX)
+
 
 if __name__ == "__main__":
     unittest.main()

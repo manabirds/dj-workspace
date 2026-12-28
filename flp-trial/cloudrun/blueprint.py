@@ -16,6 +16,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 from archetypes import ARRANGEMENT_ARCHETYPES, resolve_manifest_rule_keys  # noqa: E402
 from build_midi import pitch_to_midi  # noqa: E402
+from midi_to_flp import resolve_playlist_track  # noqa: E402
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 BLUEPRINT_PROTOTYPE_ARCHETYPE = "piano_anthem"
@@ -594,9 +595,9 @@ def parse_and_validate_blueprint(
     fxp = bp.get("fx_policy") if isinstance(bp.get("fx_policy"), dict) else {}
     bp["fx_policy"] = {
         "cutoff_curve": str(fxp.get("cutoff_curve", arch_def["fx_profile"]["cutoff_curve"])),
-        "reverb_base": float(fxp.get("reverb_base", arch_def["fx_profile"]["reverb_base"])),
-        "reverb_break": float(fxp.get("reverb_break", arch_def["fx_profile"]["reverb_break"])),
-        "reverb_drop": float(fxp.get("reverb_drop", arch_def["fx_profile"]["reverb_drop"])),
+        "reverb_base": min(0.40, float(fxp.get("reverb_base", arch_def["fx_profile"]["reverb_base"]))),
+        "reverb_break": min(0.50, float(fxp.get("reverb_break", arch_def["fx_profile"]["reverb_break"]))),
+        "reverb_drop": min(0.35, float(fxp.get("reverb_drop", arch_def["fx_profile"]["reverb_drop"]))),
         "reverse_bars_before_drop": max(1, min(4, int(fxp.get("reverse_bars_before_drop", 2)))),
         "drop_impact": bool(fxp.get("drop_impact", True)),
     }
@@ -1590,18 +1591,24 @@ def build_project_from_blueprint(
                 if len(acc_n) >= 16:
                     tracks.append({"channel_id": "ch_lead3", "notes": acc_n})
 
-        patterns.append({
-            "id": pat_id,
-            "name": f"BP {sec['name']}",
-            "length_bars": bars,
-            "tracks": tracks,
-        })
-        pattern_clips.append({
-            "pattern_id": pat_id,
-            "start_bar": start_bar,
-            "repeat": 1,
-            "track_index": 0,
-        })
+        for tr_idx_order, tr in enumerate(tracks):
+            cid_tr = str(tr.get("channel_id", ""))
+            if not cid_tr or not tr.get("notes"):
+                continue
+            sub_pat_id = f"{pat_id}_{cid_tr}"
+            pl_track = resolve_playlist_track(cid_tr, fallback_idx=16 + tr_idx_order)
+            patterns.append({
+                "id": sub_pat_id,
+                "name": f"BP {sec['name']} [{cid_tr}]",
+                "length_bars": bars,
+                "tracks": [tr],
+            })
+            pattern_clips.append({
+                "pattern_id": sub_pat_id,
+                "playlist_track": pl_track,
+                "start_bar": start_bar,
+                "repeat": 1,
+            })
 
     plan_meta = {
         "id": f"blueprint_{arch_id}",

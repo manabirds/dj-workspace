@@ -49,7 +49,7 @@ from blueprint import (  # noqa: E402
 )
 from build_midi import pitch_to_midi, project_to_midi_bytes  # noqa: E402
 from manifest_loader import load_manifest_with_trace as _load_dynamic_manifest_with_trace  # noqa: E402
-from midi_to_flp import convert_midi_to_flp  # noqa: E402
+from midi_to_flp import convert_midi_to_flp, resolve_playlist_track  # noqa: E402
 from review import build_report_md  # noqa: E402
 from sample_guard import load_samples_manifest  # noqa: E402
 from validator import (  # noqa: E402
@@ -1170,6 +1170,56 @@ def _build_arrangement_from_plan(
     proj.setdefault("arrangement", {})["pattern_clips"] = new_clips
 
 
+def _split_multichannel_patterns_by_track(proj: dict[str, Any]) -> None:
+    """Split any multi-channel patterns into per-channel patterns on dedicated Playlist Tracks."""
+    pat_map = {p["id"]: p for p in proj.get("patterns", []) if p.get("id")}
+    orig_clips = proj.get("arrangement", {}).get("pattern_clips", [])
+    split_pat_map: dict[str, dict[str, Any]] = {}
+    split_clips: list[dict[str, Any]] = []
+    for cl in orig_clips:
+        pid = cl["pattern_id"]
+        orig_pat = pat_map.get(pid)
+        if not orig_pat:
+            continue
+        non_empty_tracks = [tr for tr in orig_pat.get("tracks", []) if tr.get("notes")]
+        if len(non_empty_tracks) == 1:
+            cid_only = str(non_empty_tracks[0].get("channel_id", ""))
+            split_pat_map[pid] = orig_pat
+            split_clips.append({
+                **cl,
+                "playlist_track": resolve_playlist_track(cid_only, fallback_idx=cl.get("playlist_track", 1)),
+            })
+        elif len(non_empty_tracks) > 1:
+            for tr_i, tr in enumerate(non_empty_tracks):
+                cid_tr = str(tr.get("channel_id", ""))
+                sub_pid = f"{pid}_{cid_tr}"
+                if sub_pid not in split_pat_map:
+                    split_pat_map[sub_pid] = {
+                        "id": sub_pid,
+                        "name": f"{orig_pat.get('name', pid)} [{cid_tr}]",
+                        "length_bars": orig_pat.get("length_bars", 16),
+                        "tracks": [tr],
+                    }
+                split_clips.append({
+                    "pattern_id": sub_pid,
+                    "playlist_track": resolve_playlist_track(cid_tr, fallback_idx=16 + tr_i),
+                    "start_bar": cl["start_bar"],
+                    "repeat": cl.get("repeat", 1),
+                })
+
+    used_ids = {cl["pattern_id"] for cl in split_clips}
+    orig_order = [p["id"] for p in proj.get("patterns", [])]
+    proj["patterns"] = sorted(
+        [split_pat_map[pid] for pid in used_ids if pid in split_pat_map],
+        key=lambda p: (0, orig_order.index(p["id"])) if p["id"] in orig_order else (1, p["id"]),
+    )
+    proj.setdefault("arrangement", {})["pattern_clips"] = split_clips
+
+
+LEAD_REVERB_MAX = 0.50
+LEAD_REVERB_DROP_MAX = 0.35
+
+
 def _inject_transition_fx_and_automation(
     proj: dict[str, Any],
     plan: dict[str, Any],
@@ -1179,9 +1229,9 @@ def _inject_transition_fx_and_automation(
     sections = plan.get("sections", [])
     total_bars = int(plan.get("total_bars", 128))
     fx_prof = fx_profile or {}
-    rev_base = float(fx_prof.get("reverb_base", 0.45))
-    rev_break = float(fx_prof.get("reverb_break", 0.65))
-    rev_drop = float(fx_prof.get("reverb_drop", 0.42))
+    rev_base = min(0.40, float(fx_prof.get("reverb_base", 0.36)))
+    rev_break = min(LEAD_REVERB_MAX, float(fx_prof.get("reverb_break", 0.48)))
+    rev_drop = min(LEAD_REVERB_DROP_MAX, float(fx_prof.get("reverb_drop", 0.32)))
     cutoff_curve = str(fx_prof.get("cutoff_curve", "exponential_late"))
     build_tension = 0.35 if cutoff_curve == "exponential_late" else (0.15 if cutoff_curve == "tight_gate_snap" else 0.25)
 
@@ -1242,7 +1292,7 @@ def _inject_transition_fx_and_automation(
             audio_clips.append({
                 "sample_id": "fx_reverse_cymbal",
                 "sample_path": rev_path,
-                "playlist_track": 8,
+                "playlist_track": 11,
                 "start_bar": rev_start,
                 "length_bars": 2.0,
                 "mixer_insert": 11,
@@ -1253,7 +1303,7 @@ def _inject_transition_fx_and_automation(
             audio_clips.append({
                 "sample_id": "fx_drop_impact",
                 "sample_path": impact_path,
-                "playlist_track": 8,
+                "playlist_track": 12,
                 "start_bar": sbar,
                 "length_bars": 2.0,
                 "mixer_insert": 12,
@@ -1261,7 +1311,7 @@ def _inject_transition_fx_and_automation(
             audio_clips.append({
                 "sample_id": "fx_drop_crash",
                 "sample_path": crash_path,
-                "playlist_track": 9,
+                "playlist_track": 13,
                 "start_bar": sbar,
                 "length_bars": 2.0,
                 "mixer_insert": 12,
@@ -1303,14 +1353,14 @@ def _inject_transition_fx_and_automation(
         elif skind == "buildup":
             cutoff_points.append({"beat": b_start, "value": 0.35, "tension": build_tension})
             cutoff_points.append({"beat": max(b_start + 1.0, b_end - 2.0), "value": 0.88, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": min(0.80, rev_break + 0.05), "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": min(LEAD_REVERB_MAX, rev_break + 0.02), "tension": 0.0})
         elif skind in ("drop1", "drop2"):
             cutoff_points.append({"beat": b_start, "value": 1.0, "tension": 0.0})
             cutoff_points.append({"beat": max(b_start + 1.0, b_end - 4.0), "value": 0.94, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": rev_drop, "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": min(LEAD_REVERB_DROP_MAX, rev_drop), "tension": 0.0})
         elif skind in ("outro_groove", "outro"):
             cutoff_points.append({"beat": b_start, "value": 0.45, "tension": 0.0})
-            reverb_points.append({"beat": b_start, "value": max(0.30, rev_base - 0.10), "tension": 0.0})
+            reverb_points.append({"beat": b_start, "value": min(LEAD_REVERB_MAX, max(0.25, rev_base - 0.08)), "tension": 0.0})
             break
 
     # Deduplicate monotonic beats
@@ -1325,7 +1375,10 @@ def _inject_transition_fx_and_automation(
         return out
 
     cutoff_clean = _clean_points(cutoff_points)
-    reverb_clean = _clean_points(reverb_points)
+    reverb_clean = [
+        {**pt, "value": round(min(LEAD_REVERB_MAX, max(0.0, float(pt["value"]))), 4)}
+        for pt in _clean_points(reverb_points)
+    ]
 
     proj["automation_clips"] = [
         {
@@ -1335,7 +1388,7 @@ def _inject_transition_fx_and_automation(
             "target_param": "filter_cutoff",
             "start_bar": 1,
             "length_bars": float(total_bars),
-            "playlist_track": 10,
+            "playlist_track": 14,
             "points": cutoff_clean,
         },
         {
@@ -1345,7 +1398,7 @@ def _inject_transition_fx_and_automation(
             "target_param": "reverb_wet",
             "start_bar": 1,
             "length_bars": float(total_bars),
-            "playlist_track": 11,
+            "playlist_track": 15,
             "points": reverb_clean,
         },
     ]
@@ -1843,6 +1896,7 @@ def apply_variation_and_manifest(
 
     # Inject Transition FX (reverse cymbal, drop impact/crash, drop kick) & Lead Automation clips
     _inject_transition_fx_and_automation(proj, plan, fx_profile=fx_profile)
+    _split_multichannel_patterns_by_track(proj)
 
     return proj
 
@@ -2721,7 +2775,12 @@ def run_generator(
         "structure_signature": structure_sig,
         "diversity_check": diversity_check,
         "kick_change_summary": "ch_kick_dsp: 909 Kick.wav @ C4, vel=127, EQ2+Comp (+ drop head C2 layer)",
-        "lead_reverb_setting": "ch_lead1: EQ2 + Love Philter + Delay 3 + Reeverb 2 ON (Wet) / ch_lead2: EQ2 + Reeverb 2 ON",
+        "lead_reverb_setting": (
+            f"ch_lead1: EQ2 + Love Philter + Delay 3 + Reeverb 2 ON (Wet max={LEAD_REVERB_MAX}, drop_max={LEAD_REVERB_DROP_MAX}) "
+            "/ ch_lead2: EQ2 + Reeverb 2 ON"
+        ),
+        "lead_reverb_max_limit": LEAD_REVERB_MAX,
+        "lead_reverb_drop_max_limit": LEAD_REVERB_DROP_MAX,
     }
     report_meta.update(manifest_trace)
     return flp_path, report_meta, json_path

@@ -80,7 +80,7 @@ class SampleGuardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             flp_path = pathlib.Path(tmpdir) / "song.flp"
             flp_path.write_bytes(self.song_flp_bytes)
-            val = validate_flp(flp_path, samples_manifest=self.manifest)
+            val = validate_flp(flp_path, samples_manifest=self.manifest, check_playlist_tracks=False)
             self.assertTrue(val["valid"], msg=val["errors"])
             self.assertTrue(val["stats"]["song_mode"])
             self.assertEqual(val["stats"]["samples_missing"], 0)
@@ -112,7 +112,7 @@ class SampleGuardTest(unittest.TestCase):
             self.assertEqual(audit["replacements"][0]["original"], missing_path)
             self.assertEqual(audit["replacements"][0]["replacement"], VERIFIED_FACTORY_KICK_VAR)
 
-            post_val = validate_flp(flp_path, samples_manifest=self.manifest)
+            post_val = validate_flp(flp_path, samples_manifest=self.manifest, check_playlist_tracks=False)
             self.assertTrue(post_val["valid"], msg=post_val["errors"])
             self.assertEqual(post_val["stats"]["samples_missing"], 0)
             self.assertTrue(log_path.is_file())
@@ -191,7 +191,7 @@ class SampleGuardTest(unittest.TestCase):
             fake_fl.write_bytes(b"")
             flp_path.write_bytes(pattern_bytes)
 
-            val = validate_flp(flp_path, samples_manifest=self.manifest)
+            val = validate_flp(flp_path, samples_manifest=self.manifest, check_playlist_tracks=False)
             self.assertFalse(val["valid"])
             self.assertFalse(val["stats"]["song_mode"])
 
