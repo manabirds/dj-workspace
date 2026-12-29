@@ -273,6 +273,33 @@ class TestBlueprintGeneration(unittest.TestCase):
             for sec_k, sec_v in arp_m_leg["section_density"].items():
                 self.assertGreater(sec_v["bars"], 0, f"Legacy Arp section {sec_k} reported 0b: {sec_v}")
 
+    def test_pad_progression_invalid_sections_triggers_isolated_fallback(self) -> None:
+        def fake_gemini_bad_sections(model_name: str, api_key: str, prompt: str, api_seed: int) -> str:
+            if "[Batch 1/4: pad_progression]" in prompt:
+                return json.dumps({
+                    "sections": [{"name": "Intro", "kind": "intro", "bars": 16}],
+                    "chord_progression": {"id": "p1", "label": "vi-IV-I-V", "degrees": [5, 3, 0, 4]},
+                })
+            if "[Batch 2/4: melody]" in prompt:
+                return json.dumps({"motif": {"pitches": ["A4", "C5", "E5", "G5"], "start_beats": [0.0, 0.5, 1.0, 1.5], "durations": [0.5, 0.5, 0.5, 0.5], "contour": "arch"}})
+            if "[Batch 3/4: lead]" in prompt:
+                return json.dumps({"lead_roles": {"main_lead": {"preset": "Sytrus_Lead_FatSaw.fst"}, "sub_lead": {"preset": "Sytrus_Lead_Solist.fst"}}})
+            return json.dumps({"rhythm": {"mode": "offbeat_open_ride", "kick_vel": 127, "mid_bass_pattern": "rolling_16th", "mid_bass_vel": 102, "sub_bass_vel": 114, "hat_density": 0.85, "fill_style": "tom_cascade", "arp_chord_sway": True, "arp_section_density": {"break": 0.5, "buildup": 0.75, "drop": 1.0}}})
+
+        bp, _, batch_meta = blueprint.generate_blueprint_role_batches(
+            index=1,
+            seed=5555,
+            manifest_data=self.manifest_data,
+            allow_gemini=True,
+            gemini_call_fn=fake_gemini_bad_sections,
+            max_retries_per_batch=1,
+        )
+        self.assertGreaterEqual(len(bp["sections"]), 5)
+        self.assertEqual(len(batch_meta["batch_fallbacks"]), 1)
+        self.assertEqual(batch_meta["batch_fallbacks"][0]["batch"], "pad_progression")
+        self.assertTrue(bp["role_batches"]["batches"]["pad_progression"]["fallback_used"])
+        self.assertFalse(bp["role_batches"]["batches"]["melody"]["fallback_used"])
+
 
 if __name__ == "__main__":
     unittest.main()

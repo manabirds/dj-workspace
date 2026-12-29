@@ -1050,14 +1050,21 @@ def generate_blueprint_role_batches(
                     parsed = json.loads(_strip_json_fences(raw_txt))
                     if not isinstance(parsed, dict):
                         raise ValueError(f"{role_name}_not_dict")
-                    # Validate required batch keys
-                    if role_name == "pad_progression" and ("sections" not in parsed or "chord_progression" not in parsed):
-                        raise ValueError("pad_progression_missing_keys")
-                    if role_name == "melody" and "motif" not in parsed:
-                        raise ValueError("melody_missing_motif")
-                    if role_name == "lead" and "lead_roles" not in parsed:
+                    # Validate required batch keys & basic structure per batch so bad Gemini output triggers per-batch retry/fallback
+                    if role_name == "pad_progression":
+                        if "sections" not in parsed or "chord_progression" not in parsed:
+                            raise ValueError("pad_progression_missing_keys")
+                        raw_secs = parsed.get("sections")
+                        if not isinstance(raw_secs, list) or len(raw_secs) < 5 or not all(isinstance(s, dict) for s in raw_secs):
+                            raise ValueError("pad_progression_invalid_sections")
+                        if not isinstance(parsed.get("chord_progression"), dict):
+                            raise ValueError("pad_progression_invalid_chord_progression")
+                    if role_name == "melody":
+                        if not isinstance(parsed.get("motif"), dict) or not parsed["motif"].get("pitches"):
+                            raise ValueError("melody_missing_motif")
+                    if role_name == "lead" and not isinstance(parsed.get("lead_roles"), dict):
                         raise ValueError("lead_missing_lead_roles")
-                    if role_name == "rhythm_arp" and "rhythm" not in parsed:
+                    if role_name == "rhythm_arp" and not isinstance(parsed.get("rhythm"), dict):
                         raise ValueError("rhythm_arp_missing_rhythm")
                     batch_data = parsed
                     break
