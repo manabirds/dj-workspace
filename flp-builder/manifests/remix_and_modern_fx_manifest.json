@@ -53,5 +53,11 @@
       "evidence_status": "consensus_leaning",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_29_1049": {
+    "tech_sparse_harmony_pedal_dj_tool_structure": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }
