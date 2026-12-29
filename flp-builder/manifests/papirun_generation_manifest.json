@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.75.0",
+  "version": "0.76.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1416,6 +1416,17 @@
       "evidence_status": "consensus_leaning_principle"
     },
     "build_end_silence": {
+      "evidence_status": "consensus_leaning_principle"
+    }
+  },
+  "trial_candidates_2026_12_29_2129": {
+    "pad_mono_foundation_widener": {
+      "evidence_status": "consensus_leaning_principle"
+    },
+    "send_fx_plate_hall_bandlimit": {
+      "evidence_status": "consensus_leaning_principle"
+    },
+    "transition_placement_restraint": {
       "evidence_status": "consensus_leaning_principle"
     }
   }
