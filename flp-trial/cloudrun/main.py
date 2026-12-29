@@ -2335,22 +2335,51 @@ def compute_arp_metrics(proj: dict[str, Any]) -> dict[str, Any]:
     arp_name = str(meta.get("arp_pattern_name") or bp_rhythm.get("arp_pattern_name") or meta.get("arp_pattern_mode") or "unknown")
     chord_sway = bool(bp_rhythm.get("arp_chord_sway", True))
     pat_map = {p.get("id"): p for p in proj.get("patterns", [])}
-    sec_defs = proj.get("arrangement", {}).get("sections", [])
+    plan_secs = (meta.get("arrangement_plan") or {}).get("sections", []) if isinstance(meta.get("arrangement_plan"), dict) else []
+    raw_secs = plan_secs or proj.get("arrangement", {}).get("sections", [])
+
+    def _norm_sec_kind(sec: dict[str, Any]) -> str:
+        raw_k = str(sec.get("kind") or sec.get("name") or "other").strip().lower()
+        if "break" in raw_k:
+            return "break"
+        if "build" in raw_k:
+            return "buildup"
+        if "drop" in raw_k:
+            return "drop"
+        if "intro" in raw_k:
+            return "intro"
+        if "groove" in raw_k:
+            return "groove"
+        if "outro" in raw_k:
+            return "outro"
+        return raw_k or "other"
+
+    norm_secs: list[dict[str, Any]] = []
+    cur_bar = 1
+    for s in raw_secs:
+        ln = int(s.get("bars", s.get("length_bars", 0)))
+        sb = int(s.get("start_bar", cur_bar))
+        norm_secs.append({
+            "kind": _norm_sec_kind(s),
+            "start_bar": sb,
+            "bars": ln,
+        })
+        cur_bar = sb + ln
 
     def _bar_kind(bar_1idx: int) -> str:
-        for s in sec_defs:
-            sb = int(s.get("start_bar", 1))
-            ln = int(s.get("bars", s.get("length_bars", 0)))
+        for s in norm_secs:
+            sb = s["start_bar"]
+            ln = s["bars"]
             if sb <= bar_1idx < sb + ln:
-                return str(s.get("kind", "other"))
+                return s["kind"]
         return "other"
 
     sec_stats: dict[str, dict[str, Any]] = {}
-    for s in sec_defs:
-        k = str(s.get("kind", "other"))
+    for s in norm_secs:
+        k = s["kind"]
         if k in ("break", "buildup", "drop"):
             entry = sec_stats.setdefault(k, {"bars": 0, "notes": 0, "sixteenth_notes": 0})
-            entry["bars"] += int(s.get("bars", s.get("length_bars", 0)))
+            entry["bars"] += s["bars"]
 
     durs: list[float] = []
     for cl in proj.get("arrangement", {}).get("pattern_clips", []):
@@ -2372,7 +2401,8 @@ def compute_arp_metrics(proj: dict[str, Any]) -> dict[str, Any]:
                     bar_idx = bar_base + int(sb // 4.0)
                     k = _bar_kind(bar_idx)
                     if k not in sec_stats:
-                        sec_stats[k] = {"bars": 0, "notes": 0, "sixteenth_notes": 0}
+                        bars_for_k = sum(s["bars"] for s in norm_secs if s["kind"] == k)
+                        sec_stats[k] = {"bars": bars_for_k, "notes": 0, "sixteenth_notes": 0}
                     sec_stats[k]["notes"] += 1
                     frac = round(sb % 0.5, 3)
                     if abs(frac - 0.25) < 0.03 or db <= 0.25:
@@ -2753,17 +2783,15 @@ def generate_track_json_with_gemini(
     pref_bpm = int(directives.get("preferred_bpm") or rng.choice([138, 138, 140]))
     track_title = str(eff_concept.get("title") or f"Trance Concept CR-{index:02d}")
 
-    blueprint_eligible = (eff_mode in ("blueprint", "blueprint_prototype")) and (
-        eff_mode == "blueprint_prototype"
-        or (eff_concept.get("archetype_id") == BLUEPRINT_PROTOTYPE_ARCHETYPE and BLUEPRINT_PROTOTYPE_ARCHETYPE not in excluded_set)
-    )
+    blueprint_eligible = eff_mode in ("blueprint", "blueprint_prototype", "role_batch")
 
     if blueprint_eligible:
+        target_arch_id = str(eff_concept.get("archetype_id") or BLUEPRINT_PROTOTYPE_ARCHETYPE)
         bp, bp_model, bp_err = generate_blueprint_with_gemini(
             index=index,
             seed=seed,
             manifest_data=manifest_data,
-            archetype_id=BLUEPRINT_PROTOTYPE_ARCHETYPE,
+            archetype_id=target_arch_id,
             recent_motifs=recent_motifs,
             validate_model_fn=validate_gemini_model_name,
             concept=eff_concept,
@@ -2775,13 +2803,13 @@ def generate_track_json_with_gemini(
                 inject_fx_fn=_inject_transition_fx_and_automation,
                 concept=eff_concept,
             )
-            return proj, f"Blueprint Gemini API ({bp_model})", ""
+            return proj, f"Blueprint Gemini API ({bp_model})", bp_err
         if os.environ.get("BLUEPRINT_ALLOW_LOCAL_SYNTH", "0") == "1":
             local_bp = generate_deterministic_blueprint(
                 index=index,
                 seed=seed,
                 manifest_data=manifest_data,
-                archetype_id=BLUEPRINT_PROTOTYPE_ARCHETYPE,
+                archetype_id=target_arch_id,
                 concept=eff_concept,
             )
             proj = build_project_from_blueprint(

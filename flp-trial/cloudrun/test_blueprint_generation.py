@@ -238,6 +238,41 @@ class TestBlueprintGeneration(unittest.TestCase):
             self.assertIn("非設計図方式 / fallback", md)
             self.assertIn("設計図方式（blueprint_v1）ではなく", md)
 
+    def test_production_default_runs_role_batch_for_all_archetypes_and_legacy_switch_works(self) -> None:
+        base_proj = json.loads(main.BASE_JSON_PATH.read_text(encoding="utf-8"))
+        # 1. Default blueprint mode must route non-piano_anthem archetypes to 0210 role-batch
+        with mock.patch.dict(os.environ, {"GENERATION_MODE": "blueprint", "BLUEPRINT_ALLOW_LOCAL_SYNTH": "1", "GEMINI_API_KEY": "", "GEMINI_API_KEY_DSP": ""}):
+            concept = {"id": "test_c1", "title": "Test Classic", "slug": "test_classic", "archetype_id": "classic_uplifting", "design_directives": {}}
+            proj, source_mode, _ = main.generate_track_json_with_gemini(
+                index=1,
+                base_project=base_proj,
+                seed=777,
+                manifest_data=self.manifest_data,
+                concept=concept,
+            )
+            self.assertTrue(proj["meta"].get("is_blueprint_mode"))
+            self.assertEqual(proj["meta"].get("arrangement_archetype_id"), "classic_uplifting")
+            self.assertIn("Blueprint", source_mode)
+            arp_m = main.compute_arp_metrics(proj)
+            for sec_k, sec_v in arp_m["section_density"].items():
+                self.assertGreater(sec_v["bars"], 0, f"Arp section {sec_k} reported 0b: {sec_v}")
+
+        # 2. Legacy switch (GENERATION_MODE=legacy) must bypass role-batch blueprint
+        with mock.patch.dict(os.environ, {"GENERATION_MODE": "legacy", "BLUEPRINT_ALLOW_LOCAL_SYNTH": "1", "GEMINI_API_KEY": "", "GEMINI_API_KEY_DSP": ""}):
+            concept = {"id": "test_c2", "title": "Test Legacy", "slug": "test_legacy", "archetype_id": "piano_anthem", "design_directives": {}}
+            proj_leg, source_leg, _ = main.generate_track_json_with_gemini(
+                index=1,
+                base_project=base_proj,
+                seed=778,
+                manifest_data=self.manifest_data,
+                concept=concept,
+            )
+            self.assertFalse(proj_leg["meta"].get("is_blueprint_mode", False))
+            self.assertNotIn("Blueprint", source_leg)
+            arp_m_leg = main.compute_arp_metrics(proj_leg)
+            for sec_k, sec_v in arp_m_leg["section_density"].items():
+                self.assertGreater(sec_v["bars"], 0, f"Legacy Arp section {sec_k} reported 0b: {sec_v}")
+
 
 if __name__ == "__main__":
     unittest.main()
