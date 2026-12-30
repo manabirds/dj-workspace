@@ -79,5 +79,11 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_30_1058": {
+    "pluck_lead_conversation_antidrop": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }
