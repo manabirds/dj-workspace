@@ -85,5 +85,25 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_30_1419": {
+    "zenonesque_space_glide_microtiming": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "fullon_kbbb_mono": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
+  },
+  "trial_candidates_2026_12_30_1849": {
+    "acid_distortion_post_filter_accent": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "psy_organic_fm_granular": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }
