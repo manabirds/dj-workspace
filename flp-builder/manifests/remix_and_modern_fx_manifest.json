@@ -115,5 +115,15 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2026_12_31_1431": {
+    "progressive_space_beat_kbbb": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "goa_uk_low_hard_split_phase": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }
