@@ -159,5 +159,15 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_1851": {
+    "forest_darkpsy_granular_structure": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "hard_trance_hoover_structure": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }
