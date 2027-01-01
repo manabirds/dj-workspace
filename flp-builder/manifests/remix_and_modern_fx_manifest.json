@@ -169,5 +169,15 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_2027_01_02_2321": {
+    "kick_tail_band_split": {
+      "non_classic_only": true,
+      "evidence_status": "consensus_leaning_principle"
+    },
+    "amen_think_turnaround": {
+      "non_classic_only": true,
+      "evidence_status": "consensus_leaning_principle"
+    }
   }
 }
