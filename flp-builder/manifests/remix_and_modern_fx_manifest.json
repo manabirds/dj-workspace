@@ -125,5 +125,23 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_1842_2347": {
+    "hitech_psycore_separation": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "dream_balearic_piano_motif": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "gate_pattern_reverb_placement": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "donk_sub_mid_separation": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }

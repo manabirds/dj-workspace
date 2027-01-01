@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.82.0",
+  "version": "0.83.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1486,6 +1486,17 @@
       "evidence_status": "consensus_leaning_principle"
     },
     "mono_phrase_phase_check": {
+      "evidence_status": "consensus_leaning_principle"
+    }
+  },
+  "trial_candidates_2026_12_31_2137": {
+    "abbey_road_reverb_predelay": {
+      "evidence_status": "consensus_leaning_principle"
+    },
+    "rebuild_hpf_delay_send_zero": {
+      "evidence_status": "consensus_leaning_principle"
+    },
+    "reese_symmetric_detune_notch": {
       "evidence_status": "consensus_leaning_principle"
     }
   }
