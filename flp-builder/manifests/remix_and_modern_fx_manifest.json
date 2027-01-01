@@ -143,5 +143,15 @@
       "evidence_status": "consensus_leaning_principle",
       "scope": "non_classic_only"
     }
+  },
+  "trial_candidates_1036": {
+    "tech_break_triplet_offbeat": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    },
+    "progressive_vertical_eq_thin_melody": {
+      "evidence_status": "consensus_leaning_principle",
+      "scope": "non_classic_only"
+    }
   }
 }

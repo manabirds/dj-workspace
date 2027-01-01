@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.84.0",
+  "version": "0.85.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1505,6 +1505,11 @@
       "evidence_status": "consensus_leaning_principle"
     },
     "ghost_16th_hat_wave": {
+      "evidence_status": "consensus_leaning_principle"
+    }
+  },
+  "trial_candidates_2027_01_01_1205": {
+    "motif_4_6_note_8bar_skeleton": {
       "evidence_status": "consensus_leaning_principle"
     }
   }
