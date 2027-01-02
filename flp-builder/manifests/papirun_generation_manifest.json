@@ -103,7 +103,7 @@
     "All clips end within the total bar count; all notes inside pattern length",
     "Section start bars match the structure table"
   ],
-  "version": "0.87.0",
+  "version": "0.88.0",
   "reference_tracks": [
     {
       "artist": "System F",
@@ -1533,6 +1533,33 @@
     },
     "pad_width_at_source": {
       "evidence_status": "consensus_leaning_principle"
+    }
+  },
+  "blueprint_v1_2027_01_02": {
+    "evidence_status": "approved_2027_01_02",
+    "schema": {
+      "generation_mode": "blueprint_v1",
+      "schema_file": "flp-trial/cloudrun/blueprint_schema.json",
+      "required": [
+        "sections",
+        "motif",
+        "chord_progression",
+        "lead_roles"
+      ],
+      "required_validation": [
+        "section_bars_match",
+        "motif_match"
+      ]
+    },
+    "fx_policy": {
+      "headroom_and_baked_fx": "default",
+      "presets": [
+        "Master_Limiter_v4.fst",
+        "EQ_*_v4.fst",
+        "Stereo_Shrink_v3.fst",
+        "Reverb_Piano_v5.fst"
+      ],
+      "classic_trance_sidechain": "not_used"
     }
   }
 }
